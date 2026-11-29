@@ -21,6 +21,7 @@
     <ProjectReference Include="..\Extensions\CanvasManagement.Extension.BinaryClock\CanvasManagement.Extension.BinaryClock.csproj" />
     <ProjectReference Include="..\Extensions\CanvasManagement.Extension.BomberMaze\CanvasManagement.Extension.BomberMaze.csproj" />
     <ProjectReference Include="..\Extensions\CanvasManagement.Extension.BubblePop\CanvasManagement.Extension.BubblePop.csproj" />
+    <ProjectReference Include="..\Extensions\CanvasManagement.Extension.HouseView\CanvasManagement.Extension.HouseView.csproj" />
     <ProjectReference Include="..\Extensions\CanvasManagement.Extension.DigitalClock\CanvasManagement.Extension.DigitalClock.csproj" />
     <ProjectReference Include="..\Extensions\CanvasManagement.Extension.DinoRunner\CanvasManagement.Extension.DinoRunner.csproj" />
     <ProjectReference Include="..\Extensions\CanvasManagement.Extension.FallingSand\CanvasManagement.Extension.FallingSand.csproj" />

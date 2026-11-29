@@ -165,13 +165,16 @@ Plugin DLLs are loaded from a memory copy into a collectible load context, so th
 | Icon | 48×48 SVG, `EmbeddedResource`, `IconResourceName = "foo.svg"` | same |
 | When it runs | `Start()` / `Stop()` on a canvas | `Apply(bitmap)` every composed frame |
 
+An extension can bring its own setup page (`ExtensionInfo.SetupPage`, files embedded under `Web/`) for settings a form cannot hold; the host serves it and offers a "Set up…" button.
+
 Details, templates and a checklist: [docs/EXTENSIONS.md](docs/EXTENSIONS.md) and [docs/FILTERS.md](docs/FILTERS.md).
 
 ## Stock extensions (overview)
 
 Clocks: Analog, Digital, Binary, Flip, Word, Tetris Clock.  
 Content: Weather, News Ticker, Now Playing, Home Assistant (sensor, grid, graph, energy, weather, now-playing, climate, waste, **departures**), Advertising, Slideshow, Scroll text, GIF, YouTube, VLC, Audio, Network Stream (TPM2.NET), LAV1.  
-Visuals: Starfield, Aquarium, Lava Lamp, Falling Sand, Game of Life, Arena screensaver.  
+Visuals: Starfield, Aquarium, Lava Lamp, Falling Sand, Game of Life, Arena screensaver.
+Cameras: **House View** (several RTSP/HTTP cameras, lens straightened, cropped, as a moving band or grid; neighbouring cameras joined on its own setup page).  
 Games (original SkiaSharp, 1:1 pixel art, playable from Studio): Pac-Man, Snake, Pong, Space Invaders, Dino Runner, Flappy Bird, **Tetris**, **Pixel Plumber**, **Street Crosser**, **Rainbow Breakout**, **Bubble Pop**, **Bomber Maze**, **Fruit Fall**, **Turbo Kart GP** (Mode-7 kart racer: 8 themed tracks in 2 cups, Grand Prix with points and podium, CPU rivals, items, drift boosts, configurable laps, optional race audio). AutoPilot until the first Studio key; gamepads work via the browser Gamepad API; `KeyboardShortcut` on **Controls** methods.
 
 ## Stock filters (overview)

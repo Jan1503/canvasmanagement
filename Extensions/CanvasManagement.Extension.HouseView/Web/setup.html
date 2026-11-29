@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>House View · join cameras</title>
+<link rel="icon" href="/favicon.svg">
+<style>
+  :root { --bg: #0f131a; --panel: #171d27; --line: #2a3342; --text: #e6ebf2; --dim: #8a96a8; --accent: #ffb347; --ok: #5fd38d; --bad: #ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  header { padding: 12px 18px; border-bottom: 1px solid var(--line); display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0 12px 0 0; }
+  main { padding: 14px 18px; display: grid; gap: 14px; }
+  .bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  label { color: var(--dim); }
+  select, button, input[type=range] { font: inherit; }
+  select, button { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); color: #1a1205; border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  .help { color: var(--dim); max-width: 1100px; }
+  .pics { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .pic { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+  .pic h2 { font-size: 13px; margin: 0 0 6px; color: var(--dim); font-weight: 600; }
+  .stage { position: relative; width: 100%; line-height: 0; user-select: none; touch-action: none; }
+  .stage img { width: 100%; display: block; border-radius: 4px; cursor: crosshair; background: #000; min-height: 80px; }
+  .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .mark { cursor: grab; }
+  .mark text { font: 600 12px system-ui; fill: #000; pointer-events: none; }
+  #preview { width: 100%; image-rendering: auto; border-radius: 4px; background: #000; }
+  .status { min-height: 20px; }
+  .status.ok { color: var(--ok); } .status.bad { color: var(--bad); }
+  .pairs { color: var(--dim); font-family: ui-monospace, monospace; font-size: 12px; word-break: break-all; }
+  @media (max-width: 800px) { .pics { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>House View · join cameras</h1>
+  <label>Canvas <select id="canvas"></select></label>
+  <label>Pair <select id="pair"></select></label>
+  <label>Left <select id="left"></select></label>
+  <label>Right <select id="right"></select></label>
+  <button id="load">Load pictures</button>
+</header>
+<main>
+  <p class="help">
+    Click the <b>same spot</b> in both pictures: first left, then right. Four pairs are the minimum, six to eight spread
+    over the whole overlap give a better join. Good spots are sharp corners that do not move: a window corner, the lid of
+    the bin, a paving stone, the foot of a post. For cameras that hang apart (terrace), use only spots on the ground.
+    Drag a number to move it, right-click it to remove the pair.
+  </p>
+  <div class="pics">
+    <div class="pic"><h2 id="leftTitle">Left</h2><div class="stage" id="stageL"><img id="imgL" alt=""><svg id="svgL"></svg></div></div>
+    <div class="pic"><h2 id="rightTitle">Right</h2><div class="stage" id="stageR"><img id="imgR" alt=""><svg id="svgR"></svg></div></div>
+  </div>
+  <div class="bar">
+    <button id="undo">Remove last pair</button>
+    <button id="clear">Clear all</button>
+    <label>Seam <input type="range" id="seam" min="0" max="100" value="50"> <span id="seamV">50</span> %</label>
+    <label>Feather <input type="range" id="feather" min="0" max="30" value="6"> <span id="featherV">6</span> %</label>
+    <button class="primary" id="save">Save pair</button>
+  </div>
+  <div class="status" id="status"></div>
+  <div class="pic"><h2>Joined (orange ticks: the seam)</h2><img id="preview" alt=""></div>
+  <div class="pairs" id="pairsText"></div>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const colors = ['#ffb347', '#5fd3ff', '#ff6bd6', '#9dff5f', '#ffe15f', '#b18cff', '#ff8f6b', '#5fffc4', '#ffffff', '#ff5f8f'];
+  let canvasName = '', cameras = [], stitches = [], pairs = [], previewTimer = 0, drag = null;
+  // This page is served by the host from the extension at /extensions/<type name>/setup.html?canvas=<canvas>.
+  const typeName = decodeURIComponent(location.pathname.split('/')[2] || '');
+  const wantedCanvas = new URLSearchParams(location.search).get('canvas') || '';
+
+  async function api(path, body) {
+    const res = await fetch(path, body === undefined ? { cache: 'no-store' } : {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    });
+    const json = await res.json();
+    if (!json.success) throw new Error(json.error || 'request failed');
+    return json.data;
+  }
+  const invoke = (methodName, parameters) => api('/api/layout/invoke/' + encodeURIComponent(canvasName), { methodName, parameters })
+    .then(d => d.result || '');
+
+  function status(text, kind) { const s = $('status'); s.textContent = text; s.className = 'status ' + (kind || ''); }
+  const camName = c => (c.Name || c.name || c.Stream || c.stream || '').trim();
+  const prop = (o, k) => o[k] ?? o[k[0].toLowerCase() + k.slice(1)];
+
+  async function loadCanvases() {
+    // The extension's display name (what the layout API reports per canvas) from its type name.
+    const available = await api('/api/extensions/available');
+    const me = (available || []).find(e => e.name === typeName);
+    const display = me ? me.displayName : typeName;
+    const data = await api('/api/layout/content');
+    const list = (data.contents || []).filter(c => c.extensionName === display);
+    $('canvas').innerHTML = list.map(c => `<option>${esc(c.canvasName)}</option>`).join('');
+    if (!list.length) { status(`No canvas is showing ${display}. Put it on a canvas first.`, 'bad'); return; }
+    const start = list.some(c => c.canvasName === wantedCanvas) ? wantedCanvas : list[0].canvasName;
+    $('canvas').value = start;
+    await selectCanvas(start);
+  }
+
+  async function selectCanvas(name) {
+    canvasName = name;
+    const data = await api('/api/layout/content/' + encodeURIComponent(name));
+    const p = data.currentParameters || {};
+    cameras = (prop(p, 'Cameras') || []).filter(c => prop(c, 'Enabled') !== false).map(camName).filter(Boolean);
+    stitches = (prop(p, 'Stitches') || []).map(s => ({
+      Enabled: prop(s, 'Enabled') !== false, Left: prop(s, 'Left') || '', Right: prop(s, 'Right') || '',
+      Points: prop(s, 'Points') || '', Seam: prop(s, 'Seam') ?? 50, Feather: prop(s, 'Feather') ?? 6
+    }));
+    const opts = cameras.map(c => `<option>${esc(c)}</option>`).join('');
+    $('left').innerHTML = opts; $('right').innerHTML = opts;
+    $('pair').innerHTML = stitches.map((s, i) => `<option value="${i}">${esc(s.Left)} + ${esc(s.Right)}</option>`).join('')
+      + '<option value="new">new pair…</option>';
+    selectPair(stitches.length ? '0' : 'new');
+  }
+
+  function selectPair(v) {
+    $('pair').value = v;
+    const s = v === 'new' ? null : stitches[+v];
+    if (s) { $('left').value = s.Left; $('right').value = s.Right; }
+    else if (cameras.length > 1) { $('left').selectedIndex = 0; $('right').selectedIndex = 1; }
+    $('seam').value = s ? s.Seam : 50; $('feather').value = s ? s.Feather : 6;
+    pairs = parsePoints(s ? s.Points : '');
+    sliders(); draw(); loadPictures();
+  }
+
+  function parsePoints(text) {
+    return (text || '').split(';').map(t => t.trim().split(/[\s,]+/).map(Number))
+      .filter(n => n.length === 4 && n.every(Number.isFinite))
+      .map(n => ({ l: { x: n[0], y: n[1] }, r: { x: n[2], y: n[3] } }));
+  }
+  const pointsText = () => pairs.filter(p => p.l && p.r)
+    .map(p => [p.l.x, p.l.y, p.r.x, p.r.y].map(v => +v.toFixed(4)).join(' ')).join('; ');
+
+  async function loadPictures() {
+    const l = $('left').value, r = $('right').value;
+    $('leftTitle').textContent = 'Left · ' + l; $('rightTitle').textContent = 'Right · ' + r;
+    if (!canvasName || !l || !r) return;
+    status('Loading pictures…');
+    try {
+      const [a, b] = await Promise.all([invoke('Snapshot', [l]), invoke('Snapshot', [r])]);
+      for (const [img, uri] of [[$('imgL'), a], [$('imgR'), b]]) {
+        if (uri.startsWith('error')) throw new Error(uri.slice(7));
+        img.src = uri;
+      }
+      status('Click the same spot left, then right.');
+      schedulePreview();
+    } catch (e) { status(e.message, 'bad'); }
+  }
+
+  function draw() {
+    for (const side of ['l', 'r']) {
+      const svg = $(side === 'l' ? 'svgL' : 'svgR');
+      svg.innerHTML = pairs.map((p, i) => p[side] ? marker(p[side], i) : '').join('');
+    }
+    $('pairsText').textContent = pairs.length ? 'Points: ' + pointsText() : '';
+  }
+  function marker(pt, i) {
+    const c = colors[i % colors.length];
+    // A nested svg placed by percentages, so markers stay on their spot when the picture is resized.
+    return `<svg class="mark" data-i="${i}" x="${pt.x * 100}%" y="${pt.y * 100}%" overflow="visible">` +
+      `<line x1="-15" x2="-10" stroke="${c}" stroke-width="2"></line><line x1="10" x2="15" stroke="${c}" stroke-width="2"></line>` +
+      `<line y1="-15" y2="-10" stroke="${c}" stroke-width="2"></line><line y1="10" y2="15" stroke="${c}" stroke-width="2"></line>` +
+      `<circle r="9" fill="${c}" fill-opacity="0.75" stroke="#000" stroke-width="1.5" data-i="${i}"></circle>` +
+      `<text text-anchor="middle" dy="4">${i + 1}</text></svg>`;
+  }
+
+  function pos(ev, stage) {
+    const r = stage.getBoundingClientRect();
+    return { x: Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height)) };
+  }
+
+  function bind(side) {
+    const stage = $(side === 'l' ? 'stageL' : 'stageR');
+    stage.addEventListener('pointerdown', ev => {
+      if (ev.button !== 0) return;
+      const hit = ev.target.closest('[data-i]');
+      if (hit) { drag = { side, i: +hit.dataset.i, stage }; stage.setPointerCapture(ev.pointerId); return; }
+      const pt = pos(ev, stage);
+      const open = pairs.findIndex(p => !p[side]);
+      if (open >= 0) pairs[open][side] = pt;
+      else pairs.push(side === 'l' ? { l: pt, r: null } : { l: null, r: pt });
+      draw(); schedulePreview();
+    });
+    stage.addEventListener('pointermove', ev => {
+      if (!drag || drag.side !== side) return;
+      pairs[drag.i][side] = pos(ev, stage); draw();
+    });
+    stage.addEventListener('pointerup', () => { if (drag) { drag = null; schedulePreview(); } });
+    stage.addEventListener('contextmenu', ev => {
+      const hit = ev.target.closest('[data-i]');
+      if (!hit) return;
+      ev.preventDefault();
+      pairs.splice(+hit.dataset.i, 1); draw(); schedulePreview();
+    });
+  }
+
+  function schedulePreview() { clearTimeout(previewTimer); previewTimer = setTimeout(preview, 350); }
+  async function preview() {
+    const complete = pairs.filter(p => p.l && p.r).length;
+    if (complete < 4) { $('preview').removeAttribute('src'); status(`${complete} of at least 4 pairs set.`); return; }
+    try {
+      const uri = await invoke('StitchPreview', [$('left').value, $('right').value, pointsText(), +$('seam').value, +$('feather').value]);
+      if (uri.startsWith('error')) { status(uri.slice(7), 'bad'); return; }
+      $('preview').src = uri;
+      status(`${complete} pairs. Check the join below, then save.`, 'ok');
+    } catch (e) { status(e.message, 'bad'); }
+  }
+
+  async function save() {
+    const entry = { Enabled: true, Left: $('left').value, Right: $('right').value, Points: pointsText(),
+      Seam: +$('seam').value, Feather: +$('feather').value };
+    const v = $('pair').value;
+    const i = v !== 'new' ? +v : stitches.findIndex(s => s.Left === entry.Left && s.Right === entry.Right);
+    if (i >= 0) stitches[i] = entry; else stitches.push(entry);
+    try {
+      await api('/api/layout/configure/' + encodeURIComponent(canvasName), { stitches });
+      status('Saved. The wall shows the joined pair now. Save the layout in the Studio to keep it after a restart.', 'ok');
+      const keep = i >= 0 ? String(i) : String(stitches.length - 1);
+      await selectCanvas(canvasName); selectPair(keep);
+    } catch (e) { status('Could not save: ' + e.message, 'bad'); }
+  }
+
+  function sliders() { $('seamV').textContent = $('seam').value; $('featherV').textContent = $('feather').value; }
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  bind('l'); bind('r');
+  $('canvas').onchange = e => selectCanvas(e.target.value).catch(err => status(err.message, 'bad'));
+  $('pair').onchange = e => selectPair(e.target.value);
+  $('left').onchange = $('right').onchange = () => { pairs = []; draw(); loadPictures(); };
+  $('load').onclick = loadPictures;
+  $('undo').onclick = () => { pairs.pop(); draw(); schedulePreview(); };
+  $('clear').onclick = () => { pairs = []; draw(); schedulePreview(); };
+  $('seam').oninput = $('feather').oninput = () => { sliders(); schedulePreview(); };
+  $('save').onclick = save;
+  loadCanvases().catch(e => status(e.message, 'bad'));
+})();
+</script>
+</body>
+</html>
