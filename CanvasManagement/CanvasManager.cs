@@ -494,6 +494,26 @@ public class CanvasManager : IDisposable
 
     public event EventHandler<SKBitmap>? RenderCompleted;
 
+    /// <summary>
+    ///     The composed frame after the filters, before <see cref="Brightness" /> is applied. Same rules as
+    ///     <see cref="RenderCompleted" />: read it synchronously, never keep or change it.
+    /// </summary>
+    public event EventHandler<SKBitmap>? CompositeReady;
+
+    private void OnCompositeReady(SKBitmap bitmap)
+    {
+        var handler = CompositeReady;
+        if (handler == null || _stopped) return;
+        try
+        {
+            handler(this, bitmap);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Warning: Error in CompositeReady handler: {ex.Message}");
+        }
+    }
+
     protected virtual void OnRenderCompleted(SKBitmap renderedBitmap)
     {
         if (_stopped || renderedBitmap == null) return;
@@ -704,6 +724,10 @@ public class CanvasManager : IDisposable
                 Console.WriteLine($"Filter '{filter.Name}' disabled after error: {ex.Message}");
             }
         }
+
+        // The finished picture before the brightness: for outputs with their own brightness (the audio
+        // panel's preview), which would otherwise show the wall dimmed, or black while it is off.
+        OnCompositeReady(_mainCanvasBitmap);
 
         // Apply global brightness adjustment
         if (_brightness < 1.0f) ApplyBrightness(_mainCanvasBitmap, _brightness);
