@@ -229,6 +229,7 @@ public class ExtensionDiscoveryService : IExtensionDiscovery
                 Description = description,
                 Category = category,
                 IconData = iconData,
+                SetupPage = string.IsNullOrWhiteSpace(extensionInfoAttr?.SetupPage) ? null : extensionInfoAttr.SetupPage,
                 FullName = extensionType.FullName ?? extensionType.Name,
                 AssemblyName = extensionType.Assembly.GetName().Name ?? "Unknown",
                 CanInstantiate = canInstantiate,

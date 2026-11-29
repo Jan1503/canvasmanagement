@@ -172,6 +172,22 @@ Key names: single letters, `Space`, `Up`/`Down`/`Left`/`Right`, `Enter`, `Escape
 - `[ExtensionInfo(..., IconResourceName = "my-thing.svg")]` — **filename only**, not a path.
 - Keep it original (no third-party logos).
 
+## 6b. Setup page (optional)
+
+Some settings do not fit a form: clicking matching points in two camera pictures, drawing a floor plan. An
+extension can bring its own page for that:
+
+- Put the page (and any `.js`, `.css`, images it loads) in a `Web/` folder and embed it:
+  `<EmbeddedResource Include="Web\*" />`.
+- Name it on the attribute: `[ExtensionInfo(..., SetupPage = "setup.html")]`.
+- The host serves the folder at `/extensions/<type name>/<file>` (plain file names only) and shows a
+  **Set up…** button next to the parameters, which opens `.../setup.html?canvas=<canvas>`.
+- The page talks to the host only through the layout API: `GET /api/layout/content/{canvas}` for the
+  current parameters, `POST /api/layout/invoke/{canvas}` (`{ methodName, parameters }`) to call a public
+  method of the extension (its return value comes back as `data.result`; such helper methods need no
+  `[ExtensionMethod]`, so they get no button), and `POST /api/layout/configure/{canvas}` to save parameters.
+- The host knows nothing about any particular extension. Example: House View (joining cameras).
+
 ## 7. Drawing helpers on `ICanvas`
 
 `ICanvas.PanelColorBits` (8 or 14) is the preferred network-panel depth while this canvas is visible. The host uses the **max of visible canvases**; HDMI / GPIO / SPI ignore it. Leave the default (14) unless you are building a layout that should run the wall in 8-bit. Do not toggle it every frame.

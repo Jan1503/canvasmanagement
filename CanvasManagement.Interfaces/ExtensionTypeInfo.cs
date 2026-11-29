@@ -36,6 +36,9 @@ public class ExtensionTypeInfo
     /// </summary>
     public string? IconData { get; set; }
 
+    /// <summary>The extension's own setup page (see <see cref="ExtensionInfoAttribute.SetupPage" />), or null.</summary>
+    public string? SetupPage { get; set; }
+
     /// <summary>
     ///     Full qualified type name
     /// </summary>
