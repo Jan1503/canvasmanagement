@@ -707,6 +707,12 @@ public class CanvasManager : IDisposable
                 }
             }
         }
+        else
+        {
+            // Nothing to show: black, not the last frame (the panels' live picture kept the extensions that
+            // were just stopped).
+            _mainCanvas.Clear(SKColors.Black);
+        }
 
         // Apply enabled filters (plain loop - no LINQ allocation per frame).
         // A filter must not be able to kill the render thread; disable it and keep drawing.

@@ -33,4 +33,19 @@ public class CompositeReadyTests
         Assert.Equal(new SKColor(10, 20, 30), seen);
         Assert.Equal(SKColors.Black, manager.CompositeBitmap.GetPixel(1, 1));
     }
+
+    [Fact]
+    public void Composite_turns_black_when_no_canvas_is_left()
+    {
+        using var manager = new CanvasManager(32, 16);
+        var main = manager.GetCanvas(0, "Main");
+        main.Clear(new SKColor(10, 200, 30));
+        manager.ComposeFrame();
+        Assert.Equal(new SKColor(10, 200, 30), manager.CompositeBitmap.GetPixel(2, 2));
+
+        manager.RemoveCanvas(main);
+        manager.ComposeFrame();
+
+        Assert.Equal(SKColors.Black, manager.CompositeBitmap.GetPixel(2, 2));
+    }
 }
