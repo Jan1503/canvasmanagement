@@ -61,3 +61,8 @@ Videos/
 **/q3arena.bdf
 **/Webcomicwhore*.bdf
 **/WaltDisneyScript*.bdf
+
+# Material Design Icons for the Home Assistant tiles: local copies only, see Fonts/NOTICE.md
+Fonts/materialdesignicons-webfont.ttf
+Fonts/meta.json
+Fonts/mdi-meta.json
