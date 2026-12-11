@@ -144,7 +144,7 @@ public class NowPlayingExtension : FrameExtension
         {
             var idleSize = CanvasText.ResolveSize(FontSize, Math.Max(9f, Canvas.Height * 0.12f));
             CanvasText.Draw(canvas, Canvas, "Nothing playing", new SKColor(150, 150, 160),
-                Canvas.Width / 2f, Canvas.Height / 2f, idleSize, SKTextAlign.Center, UseBdfFont);
+                Canvas.Width / 2f, Canvas.Height / 2f, idleSize, SKTextAlign.Center, UseBdfFont, Canvas.Width);
             return;
         }
 

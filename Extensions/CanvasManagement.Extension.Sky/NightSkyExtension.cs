@@ -114,7 +114,7 @@ public class NightSkyExtension : FrameExtension
         {
             var size = CanvasText.ResolveSize(FontSize, Math.Max(7f, bb.Height * 0.09f));
             CanvasText.Draw(c, Canvas, label, new SKColor(200, 210, 230, 180),
-                4, bb.Height - 4, size, SKTextAlign.Left, UseBdfFont);
+                4, bb.Height - 4, size, SKTextAlign.Left, UseBdfFont, bb.Width - 8);
         }
     }
 

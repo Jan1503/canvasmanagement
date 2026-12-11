@@ -145,7 +145,7 @@ public class BinaryClockExtension : FrameExtension
             var timeSize = CanvasText.ResolveSize(FontSize, Canvas.ScaleSizeF(20));
             var textY = startY + totalHeight + Canvas.ScaleSize(35);
             CanvasText.Draw(canvas, Canvas, timeText, SKColors.White, Canvas.Width / 2, textY, timeSize,
-                SKTextAlign.Center, UseBdfFont);
+                SKTextAlign.Center, UseBdfFont, Canvas.Width);
         }
 
         canvas.Flush();// Blit to canvas

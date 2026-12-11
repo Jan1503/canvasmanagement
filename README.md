@@ -38,6 +38,12 @@ If you want a look (CRT scanlines, blur, seasonal overlay): start with [docs/FIL
 
 Dated from the public GitHub history. Newest first.
 
+### 2026-12-11 — Bitmap text that fits
+
+Bitmap fonts cannot be shrunk, so a text too wide for its place used to lose its first and last letters. `CanvasText.Render` and `CanvasText.Draw` (with `maxWidth`) now take the largest font whose characters fit the width, and shorten with "…" only if even the narrowest one is too wide. All Home Assistant tiles and the Digital Clock use it. `ICanvas.GetBestBdfFontForSize(height, maxCharWidth)` is the choice behind it.
+
+Fonts that share a height (6x13, 7x13, 8x13, 8x13B) used to be picked at random after every start. Now the plain one wins, then the wider one.
+
 ### 2026-11-19 — Optional sound for extensions
 
 `ICanvas.Audio` is null when the host has no board. Otherwise an extension can play tones or its own clips (`Play`, `LoopSample`) without opening a device and without a new constructor. Turbo Kart GP uses that for a crossfaded engine that follows speed, a skid, the nearest rival and short race cues; Pac-Man makes all its sounds with `SoundSynth`. The samples and their licenses are in `Extensions/CanvasManagement.Extension.TurboKart/Audio/CREDITS.txt`. verpixeld mixes every extension into one stream and stays quiet while a movie owns the board.
@@ -52,7 +58,7 @@ Seven new original games, all drawn **one sprite glyph = one LED pixel** (`Pixel
 
 Every game has sound effects and its own background tune (made in code, switchable per game). Games **auto-play** until the first key in [verpixeld](https://github.com/Jan1503/verpixeld) Studio. The wall has no keyboard — Studio maps `KeyboardShortcut` on methods in category **Controls**. Dino Runner has an optional **Modern Look**. Pac-Man runs on generated symmetric mazes with a tunnel and a ghost pen; the ghosts have arcade personalities and scatter/chase waves, and the demo player plans each turn by playing the next seconds forward. It has synthesized sound and gamepad controls.
 
-Shared helpers in `CanvasManagement.Interfaces`: `PixelArt` (blit / disc / ring / HSV) and `CanvasText` (BDF or Skia labels). `ICanvas.GetBestBdfFontForHeight` picks the largest registered BDF that still fits.
+Shared helpers in `CanvasManagement.Interfaces`: `PixelArt` (blit / disc / ring / HSV) and `CanvasText` (BDF or Skia labels). `ICanvas.GetBestBdfFontForHeight` picks the largest registered BDF that is not taller.
 
 ### 2026-08-24 — Fonts on a data volume
 

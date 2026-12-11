@@ -1096,6 +1096,11 @@ public class Canvas : ICanvas, IDisposable
         return BdfFontRegistry.GetBestFontForHeight(Math.Max(1, targetHeight));
     }
 
+    public string? GetBestBdfFontForSize(int targetHeight, int maxCharWidth)
+    {
+        return BdfFontRegistry.GetBestFontForHeight(Math.Max(1, targetHeight), maxCharWidth);
+    }
+
     private BdfFontManager.BdfFontManager? _bdfFontManager;
 
     /// <summary>

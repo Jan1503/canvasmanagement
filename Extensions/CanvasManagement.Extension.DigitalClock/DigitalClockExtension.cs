@@ -328,8 +328,7 @@ public class DigitalClockExtension : FrameExtension
 
         if (UseBdfFont)
         {
-            var fontName = Canvas.GetBestBdfFontForHeight(Math.Max(5, (int)Math.Round(targetH)));
-            using var bmp = Canvas.RenderBdfTextToBitmap(text, color, fontName);
+            using var bmp = CanvasText.Render(Canvas, text, color, targetH, rw);
             if (bmp is not { Width: > 0, Height: > 0 }) return;
             var fitH = fit ? rh : targetH;
             var (dw, dh) = CanvasText.DestSize(bmp, fitH, rw);

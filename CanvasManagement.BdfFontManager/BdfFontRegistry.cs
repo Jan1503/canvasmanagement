@@ -62,46 +62,53 @@ public static class BdfFontRegistry
     ///     Picks the registered bitmap font whose glyph height best fits the target pixel height,
     ///     enabling resolution-independent text. Relies on the conventional "WxH" font naming
     ///     (e.g. "10x20", "5x8", "6x13B"). Returns the largest font not taller than
-    ///     <paramref name="targetHeight" />, or the smallest available size-named font if all are
-    ///     taller. Returns <see langword="null" /> when no size-named fonts are registered.
+    ///     <paramref name="targetHeight" /> whose characters are not wider than <paramref name="maxCharWidth" />.
+    ///     If there is none, the narrowest one that is low enough, else the smallest. Returns
+    ///     <see langword="null" /> when no size-named fonts are registered.
     /// </summary>
-    public static string? GetBestFontForHeight(int targetHeight)
+    public static string? GetBestFontForHeight(int targetHeight, int maxCharWidth = int.MaxValue)
     {
         if (FontPaths.Count == 0 && !_autoLoadAttempted)
             LoadFontsFromCommonLocations();
 
-        string? bestFit = null;
-        var bestFitHeight = 0;
-        string? smallest = null;
-        var smallestHeight = int.MaxValue;
-
-        foreach (var name in FontPaths.Keys)
-        {
-            if (!TryParseFontHeight(name, out var h)) continue;
-
-            if (h < smallestHeight)
-            {
-                smallestHeight = h;
-                smallest = name;
-            }
-
-            if (h <= targetHeight && h > bestFitHeight)
-            {
-                bestFitHeight = h;
-                bestFit = name;
-            }
-        }
-
-        return bestFit ?? smallest;
+        return BestFont(FontPaths.Keys, targetHeight, maxCharWidth);
     }
 
     /// <summary>
-    ///     Parses the glyph height from a conventional "WxH" font name (e.g. "10x20" -> 20,
-    ///     "6x13B" -> 13). Returns false for names that don't follow the convention.
+    ///     The choice itself. Several fonts share a height (6x13, 7x13, 8x13, 8x13B ...): the plain one wins over
+    ///     bold and oblique, then the wider one, so the same text looks the same after every start.
     /// </summary>
-    private static bool TryParseFontHeight(string fontName, out int height)
+    internal static string? BestFont(IEnumerable<string> names, int targetHeight, int maxCharWidth)
     {
-        height = 0;
+        var fonts = new List<(string Name, int Width, int Height, bool Plain)>();
+        foreach (var name in names)
+            if (TryParseFontSize(name, out var w, out var h, out var plain))
+                fonts.Add((name, w, h, plain));
+
+        var low = fonts.Where(f => f.Height <= targetHeight).ToList();
+        if (low.Count == 0)
+            return fonts.OrderBy(f => f.Height).ThenBy(f => f.Width).ThenByDescending(f => f.Plain)
+                .ThenBy(f => f.Name, StringComparer.Ordinal).FirstOrDefault().Name;
+
+        var narrow = low.Where(f => f.Width <= maxCharWidth).ToList();
+        if (narrow.Count == 0)
+        {
+            var least = low.Min(f => f.Width);
+            narrow = low.Where(f => f.Width == least).ToList();
+        }
+
+        return narrow.OrderByDescending(f => f.Height).ThenByDescending(f => f.Plain).ThenByDescending(f => f.Width)
+            .ThenBy(f => f.Name, StringComparer.Ordinal).First().Name;
+    }
+
+    /// <summary>
+    ///     Parses the glyph size from a conventional "WxH" font name (e.g. "10x20", "6x13B"; a suffix means bold
+    ///     or oblique). Returns false for names that don't follow the convention.
+    /// </summary>
+    private static bool TryParseFontSize(string fontName, out int width, out int height, out bool plain)
+    {
+        width = height = 0;
+        plain = false;
         if (string.IsNullOrEmpty(fontName)) return false;
 
         var xIndex = fontName.IndexOf('x');
@@ -109,16 +116,18 @@ public static class BdfFontRegistry
 
         // Characters before 'x' must all be digits (the width).
         for (var i = 0; i < xIndex; i++)
-            if (!char.IsDigit(fontName[i]))
+            if (!char.IsAsciiDigit(fontName[i]))
                 return false;
 
         // Collect the digit run after 'x' (the height); ignore any trailing style suffix (B/O).
         var start = xIndex + 1;
         var end = start;
-        while (end < fontName.Length && char.IsDigit(fontName[end])) end++;
+        while (end < fontName.Length && char.IsAsciiDigit(fontName[end])) end++;
         if (end == start) return false;
 
-        return int.TryParse(fontName.AsSpan(start, end - start), out height);
+        plain = end == fontName.Length;
+        return int.TryParse(fontName.AsSpan(0, xIndex), out width) &&
+               int.TryParse(fontName.AsSpan(start, end - start), out height);
     }
 
     /// <summary>

@@ -28,7 +28,7 @@ public static class CanvasText
 
         if (useBdf)
         {
-            var glyphs = Cached(host, text, color, size);
+            var glyphs = Cached(host, text, color, size, maxWidth);
             if (glyphs == null) return;
             var (dw, dh) = DestSize(glyphs.Width, glyphs.Height, size, maxWidth);
             var left = align switch
@@ -51,6 +51,38 @@ public static class CanvasText
         }
 
         c.DrawText(text, x, y, align, font, paint);
+    }
+
+    /// <summary>
+    ///     Renders <paramref name="text" /> as a BDF bitmap for a line of the given height. Bitmap fonts cannot be
+    ///     shrunk, so a text too wide for <paramref name="maxWidth" /> (0 = no limit) gets a smaller font, and an
+    ///     ellipsis if even the narrowest one does not fit.
+    /// </summary>
+    public static SKBitmap? Render(ICanvas host, string text, SKColor color, float size, float maxWidth = 0)
+    {
+        while (true)
+        {
+            var bmp = host.RenderBdfTextToBitmap(text, color, FontFor(host, text, size, maxWidth));
+            if (bmp == null || Shorten(text, bmp.Width, maxWidth) is not { } shorter) return bmp;
+            bmp.Dispose();
+            text = shorter;
+        }
+    }
+
+    private static string? FontFor(ICanvas host, string text, float size, float maxWidth)
+    {
+        var height = Math.Max(5, (int)Math.Round(size));
+        return maxWidth > 0 && text.Length > 0
+            ? host.GetBestBdfFontForSize(height, (int)(maxWidth / text.Length))
+            : host.GetBestBdfFontForHeight(height);
+    }
+
+    /// <summary>The text cut to fit, or null if it fits (or cannot get any shorter).</summary>
+    private static string? Shorten(string text, int width, float maxWidth)
+    {
+        if (maxWidth <= 0 || width <= maxWidth || text.Length < 2) return null;
+        var keep = Math.Clamp((int)(text.Length * maxWidth / width), 1, text.Length - 1);
+        return text[..(keep - 1)].TrimEnd('…', ' ') + "…";
     }
 
     /// <summary>Width of <paramref name="text"/> at the given pixel height.</summary>
@@ -123,9 +155,16 @@ public static class CanvasText
     private static readonly LinkedList<(string Font, string Text, uint Color)> Recent = new();
     private static long _cachedPixels;
 
-    private static Glyphs? Cached(ICanvas host, string text, SKColor color, float size)
+    private static Glyphs? Cached(ICanvas host, string text, SKColor color, float size, float maxWidth = 0)
     {
-        var fontName = host.GetBestBdfFontForHeight(Math.Max(5, (int)Math.Round(size))) ?? "";
+        var glyphs = CachedWhole(host, text, color, FontFor(host, text, size, maxWidth) ?? "");
+        return glyphs != null && Shorten(text, glyphs.Width, maxWidth) is { } shorter
+            ? Cached(host, shorter, color, size, maxWidth)
+            : glyphs;
+    }
+
+    private static Glyphs? CachedWhole(ICanvas host, string text, SKColor color, string fontName)
+    {
         var key = (fontName, text, (uint)color);
         lock (CacheGate)
         {

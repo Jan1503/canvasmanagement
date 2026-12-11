@@ -1,26 +1,31 @@
-# Updating the big display (Raspberry Pi, 384x192)
+# Updating verpixeld on a Raspberry Pi
+
+For a Pi that runs verpixeld itself. First installation: [Raspberry Pi setup](https://github.com/Jan1503/verpixeld/blob/main/verpixeld/docs/RASPBERRY_PI_SETUP.md).
+A Pi that only runs the [verpixeld receiver](https://github.com/Jan1503/verpixeld-receiver) needs none of this: update the host, and the receiver with `git pull && make && sudo make install`.
 
 Targets .NET 10. Run all Pi commands over SSH. Replace `<pi>` with the host/IP.
 
-## 0. Back up config (rsync --delete will overwrite it)
+## 0. Back up settings and data
 ```bash
-cp ~/verpixeld/appsettings.json ~/appsettings.backup.json
+cd ~/verpixeld && tar czf ~/verpixeld-backup.tgz --ignore-failed-read appsettings.json server.pfx Config Data
 ```
 
 ## 1. System upgrade (Pi)
 ```bash
 sudo apt update && sudo apt full-upgrade -y
-sudo apt install -y ffmpeg vlc          # ffmpeg = media; vlc/libVLC = VLC player ext (optional)
+sudo apt install -y vlc                 # libVLC, only for the VLC player extension
 sudo reboot                              # if kernel/firmware updated
 ```
+FFmpeg: the packaged one has no SMB support. If you use network shares, keep or rebuild your own, see
+[FFmpeg with SMB and PulseAudio](https://github.com/Jan1503/verpixeld/blob/main/verpixeld/docs/FFMPEG_SMB.md).
+After a system upgrade check that it still starts: `ffmpeg -version`.
 
 ## 2. .NET 10 ASP.NET Core runtime (Pi, arm64)
 App is framework-dependent, so it needs the runtime (not the SDK).
 ```bash
 curl -sSL https://dot.net/v1/dotnet-install.sh -o dotnet-install.sh
 chmod +x dotnet-install.sh
-# Installs both Microsoft.AspNetCore.App 10.0 and Microsoft.NETCore.App 10.0 (arm64),
-# side-by-side with your existing 8.0.22
+# Installs Microsoft.AspNetCore.App and Microsoft.NETCore.App 10.0 (arm64), next to older versions
 sudo ./dotnet-install.sh --channel 10.0 --runtime aspnetcore --install-dir /opt/dotnet
 /opt/dotnet/dotnet --list-runtimes                   # expect Microsoft.AspNetCore.App 10.x
 ```
@@ -36,16 +41,16 @@ yt-dlp --version                         # expect 2026.x
 
 ## 4. Build & deploy (Windows dev machine)
 ```powershell
-cd D:\Development\RGB-Display\CanvasManagement
-./deploy.ps1 -Configuration Release -Rid linux-arm64 -FontsSource <folder-with-clean-.bdf-files>
+./deploy.ps1 -Configuration Release -Rid linux-arm64 -FontsSource ./Fonts
 ```
-Stop the service, then copy (excludes config + saved data so they aren't wiped):
-```powershell
+Stop the service, then copy from a shell that has rsync (Linux, macOS, WSL):
+```bash
 ssh pi@<pi> "sudo systemctl stop rgbdisplay"
-rsync -av --delete `
-  --exclude appsettings.json --exclude Layouts/ --exclude Schedules/ --exclude Favorites/ --exclude server.pfx `
-  deploy/ pi@<pi>:/home/pi/verpixeld/
+rsync -av --exclude /appsettings.json deploy/ pi@<pi>:/home/pi/verpixeld/
 ```
+**Do not add `--delete`** without excluding `/Config`, `/Data`, `/Media`, `/Images`, `/appsettings.json`, `/server.pfx`
+and `/librgbmatrix.so.1`: they are in the same folder and would be gone.
+
 `deploy/` already contains the app (`verpixeld.dll`), all Extensions/, Filters/, and Fonts/ (BDF).
 
 ## 5. Fonts (Pi)
@@ -56,8 +61,8 @@ ls ~/verpixeld/Fonts/*.bdf
 deploy.ps1 warns if any BDF has mismatched STARTCHAR/ENDCHAR (corrupt).
 
 ## 6. Config (Pi) — keep your appsettings.json
-Ensure `~/verpixeld/appsettings.json` has (edit the backup if step 4 replaced it):
-- `Matrix`: Rows/Cols/ChainLength/Parallel for the 384x192 panel.
+Ensure `~/verpixeld/appsettings.json` has:
+- `Matrix`: Rows/Cols/ChainLength/Parallel for your panels.
 - `HomeAssistant`: `Enabled: true`, `BaseUrl`, `Token` (long-lived token).
 - `WebServer`: ports / cert as before.
 

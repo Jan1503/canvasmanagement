@@ -180,8 +180,7 @@ public class HomeAssistantGridExtension : FrameExtension
 
         if (useBdf)
         {
-            var fontName = Canvas.GetBestBdfFontForHeight(Math.Max(5, (int)Math.Round(targetH)));
-            using var bmp = Canvas.RenderBdfTextToBitmap(text, color, fontName);
+            using var bmp = CanvasText.Render(Canvas, text, color, targetH, rw);
             if (bmp is not { Width: > 0, Height: > 0 }) return;
             var (dw, dh) = CanvasText.DestSize(bmp, fit ? Math.Min(targetH, rh) : targetH, rw);
             var left = align == SKTextAlign.Center ? rx + (rw - dw) / 2f
@@ -194,7 +193,7 @@ public class HomeAssistantGridExtension : FrameExtension
         using var font = new SKFont { Size = Math.Max(4f, targetH), Subpixel = true };
         using var paint = new SKPaint { Color = color, IsAntialias = false };
         var tw = font.MeasureText(text);
-        if (fit && tw > rw && tw > 0) font.Size *= rw / tw;
+        if (tw > rw && tw > 0) font.Size *= rw / tw;
 
         var metrics = font.Metrics;
         var baseline = ry + (rh - (metrics.Descent - metrics.Ascent)) / 2f - metrics.Ascent;

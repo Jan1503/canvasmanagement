@@ -13,4 +13,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Icons\home-assistant.svg" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="CanvasManagement.Extensions.Tests" />
+  </ItemGroup>
 </Project>

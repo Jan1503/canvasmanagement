@@ -22,8 +22,7 @@ internal static class HaText
 
         if (useBdf)
         {
-            var fontName = canvas.GetBestBdfFontForHeight(Math.Max(5, (int)Math.Round(targetH)));
-            using var bmp = canvas.RenderBdfTextToBitmap(shown, color, fontName);
+            using var bmp = CanvasText.Render(canvas, shown, color, targetH, shrinkToWidth ? rw : 0);
             if (bmp is not { Width: > 0, Height: > 0 }) return;
             var (dw, dh) = CanvasText.DestSize(bmp, Math.Min(targetH, rh), shrinkToWidth ? rw : 0);
             var left = align switch

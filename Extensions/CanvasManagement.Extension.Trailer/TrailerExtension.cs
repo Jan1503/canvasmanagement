@@ -301,9 +301,9 @@ public sealed class TrailerExtension : ICanvasExtension, IDisposable
             var titleSize = CanvasText.ResolveSize(FontSize, Math.Max(10, bb.Height * 0.16f));
             var bodySize = FontSize > 0 ? Math.Max(6f, FontSize * 0.7f) : Math.Max(8, bb.Height * 0.10f);
             CanvasText.Draw(c, _canvas, title, new SKColor(255, 200, 80), 6, bb.Height * 0.42f, titleSize,
-                SKTextAlign.Left, UseBdfFont);
+                SKTextAlign.Left, UseBdfFont, bb.Width - 12);
             CanvasText.Draw(c, _canvas, detail, new SKColor(210, 210, 220), 6, bb.Height * 0.68f, bodySize,
-                SKTextAlign.Left, UseBdfFont);
+                SKTextAlign.Left, UseBdfFont, bb.Width - 12);
             c.Flush();
             _canvas.SubmitCompletedFrame(bb);
         }
@@ -515,7 +515,7 @@ public sealed class TrailerExtension : ICanvasExtension, IDisposable
         c.DrawRect(0, bb.Height - h - 8, bb.Width, h + 8, bg);
         CanvasText.Draw(c, _canvas, title, SKColors.White, 6, bb.Height - 10,
             CanvasText.ResolveSize(FontSize, h * 0.75f),
-            SKTextAlign.Left, UseBdfFont);
+            SKTextAlign.Left, UseBdfFont, bb.Width - 12);
     }
 
     private void StopFFmpeg()

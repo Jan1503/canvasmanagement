@@ -104,6 +104,12 @@ public interface ICanvas
     /// </summary>
     string? GetBestBdfFontForHeight(int targetHeight);
 
+    /// <summary>The same, but only with characters up to <paramref name="maxCharWidth" /> pixels wide if there are any.</summary>
+    string? GetBestBdfFontForSize(int targetHeight, int maxCharWidth)
+    {
+        return GetBestBdfFontForHeight(targetHeight);
+    }
+
     /// <summary>
     ///     Allows extensions to signal they want to update the canvas with a complete frame.
     ///     This ensures atomic updates - the entire frame is written before CanvasManager reads it.

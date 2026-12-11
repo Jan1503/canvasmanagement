@@ -151,8 +151,7 @@ public class HomeAssistantGraphExtension : FrameExtension
 
         if (UseBdfFont)
         {
-            var fontName = Canvas.GetBestBdfFontForHeight(Math.Max(5, (int)Math.Round(targetH)));
-            using var bmp = Canvas.RenderBdfTextToBitmap(text, color, fontName);
+            using var bmp = CanvasText.Render(Canvas, text, color, targetH, rw);
             if (bmp is not { Width: > 0, Height: > 0 }) return;
             var (dw, dh) = CanvasText.DestSize(bmp, Math.Min(targetH, rh), rw);
             var left = align == SKTextAlign.Right ? rx + rw - dw : align == SKTextAlign.Center ? rx + (rw - dw) / 2f : rx;

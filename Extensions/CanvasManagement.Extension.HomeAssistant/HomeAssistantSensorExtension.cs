@@ -126,7 +126,7 @@ public class HomeAssistantSensorExtension : FrameExtension
         Draw(canvas);
     }
 
-    private void Draw(SKCanvas canvas)
+    internal void Draw(SKCanvas canvas)
     {
         var c = canvas;
         c.Clear(BackgroundColor);
@@ -319,7 +319,7 @@ public class HomeAssistantSensorExtension : FrameExtension
         };
     }
 
-    /// <summary>Draws a line with the system font or a BDF bitmap; auto-fits to the rect unless fit is false.</summary>
+    /// <summary>Draws a line with the system font or a BDF bitmap; never wider than the rect; <paramref name="fit" /> also keeps it in its height.</summary>
     private void DrawText(SKCanvas c, string text, SKColor color,
         float rx, float ry, float rw, float rh, float targetH, bool fit, bool useBdf)
     {
@@ -327,8 +327,7 @@ public class HomeAssistantSensorExtension : FrameExtension
 
         if (useBdf)
         {
-            var fontName = Canvas.GetBestBdfFontForHeight(Math.Max(5, (int)Math.Round(targetH)));
-            using var bmp = Canvas.RenderBdfTextToBitmap(text, color, fontName);
+            using var bmp = CanvasText.Render(Canvas, text, color, targetH, rw);
             if (bmp is not { Width: > 0, Height: > 0 }) return;
             var (dw, dh) = CanvasText.DestSize(bmp, fit ? Math.Min(targetH, rh) : targetH, rw);
             var left = AlignX(rx, rw, dw);
@@ -340,7 +339,7 @@ public class HomeAssistantSensorExtension : FrameExtension
         using var font = new SKFont { Size = Math.Max(4f, targetH), Subpixel = true };
         using var paint = new SKPaint { Color = color, IsAntialias = false };
         var tw = font.MeasureText(text);
-        if (fit && tw > rw && tw > 0) font.Size *= rw / tw;
+        if (tw > rw && tw > 0) font.Size *= rw / tw;
 
         var metrics = font.Metrics;
         var baseline = ry + (rh - (metrics.Descent - metrics.Ascent)) / 2f - metrics.Ascent;

@@ -9,4 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="..\CanvasManagement.Interfaces\CanvasManagement.Interfaces.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="CanvasManagement.Extensions.Tests" />
+  </ItemGroup>
 </Project>
