@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using CanvasManagement.Interfaces;
 using LibVLCSharp.Shared;
@@ -14,13 +14,23 @@ namespace CanvasManagement.Extension.VLCPlayer;
     IconResourceName = "vlc.svg")]
 public sealed class VLCMediaPlayerExtension : ICanvasExtension, IDisposable, ICanvasAudioSource, ICanvasNowPlaying
 {
-    /// <summary>What the audio panel shows: the media's title (or file name) while it plays.</summary>
+    /// <summary>
+    ///     What the audio panel shows while it plays: the "Panel title" when set (a camera: "Front door"), else the
+    ///     media's own title, "Live stream" for a live source (a camera's flv/rtsp/rtmp/m3u8 address, or a
+    ///     stream without a length), else the file name.
+    /// </summary>
     public string? NowPlayingTitle
     {
         get
         {
             var player = _mediaPlayer;
             if (!IsRunning || player == null || string.IsNullOrWhiteSpace(_lastPlayedUrl)) return null;
+            if (!string.IsNullOrWhiteSpace(_panelTitle)) return _panelTitle.Trim();
+            // Name it after what the user asked for, not the resolved stream address.
+            var url = string.IsNullOrWhiteSpace(_mediaUrl) ? _lastPlayedUrl : _mediaUrl;
+            // A camera or live stream before VLC's own title: for those VLC only knows the last part of the
+            // address ("flv", "stream.m3u8"), no name.
+            if (IsLiveSource(url, player)) return "Live stream";
             try
             {
                 var meta = player.Media?.Meta(MetadataType.Title);
@@ -28,8 +38,6 @@ public sealed class VLCMediaPlayerExtension : ICanvasExtension, IDisposable, ICa
                     return meta;
             }
             catch { /* no meta */ }
-            // Name it after what the user asked for, not the resolved stream address.
-            var url = string.IsNullOrWhiteSpace(_mediaUrl) ? _lastPlayedUrl : _mediaUrl;
             if (url.Contains("youtube.com", StringComparison.OrdinalIgnoreCase) ||
                 url.Contains("youtu.be", StringComparison.OrdinalIgnoreCase))
                 return "YouTube";
@@ -44,6 +52,39 @@ public sealed class VLCMediaPlayerExtension : ICanvasExtension, IDisposable, ICa
                 return "VLC";
             }
         }
+    }
+
+    /// <summary>
+    ///     A live source: a camera or stream address (rtsp, rtmp, an flv or m3u8 path, "live" in the address) or
+    ///     media that has no length once it plays. The last part of such an address is no name ("flv").
+    /// </summary>
+    internal static bool IsLiveSource(string url, MediaPlayer? player)
+    {
+        if (Uri.TryCreate(url, UriKind.Absolute, out var u) && !u.IsFile)
+        {
+            var scheme = u.Scheme.ToLowerInvariant();
+            if (scheme is "rtsp" or "rtsps" or "rtmp" or "rtmps" or "rtp" or "udp" or "srt") return true;
+            var path = u.AbsolutePath.ToLowerInvariant();
+            if (path.EndsWith(".flv") || path.EndsWith("/flv") || path.EndsWith(".m3u8") || path.Contains("/live"))
+                return true;
+            try
+            {
+                if (player != null && player.IsPlaying && player.Length <= 0) return true;
+            }
+            catch { /* no length known */ }
+        }
+        return false;
+    }
+
+    private string _panelTitle = "";
+
+    [ExtensionParameter("Panel title",
+        "Name on the audio panels while this plays, e.g. the camera (\"Front door\"). Empty: the media's own title, or \"Live stream\".",
+        DefaultValue = "")]
+    public string PanelTitle
+    {
+        get => _panelTitle;
+        set => _panelTitle = value ?? "";
     }
 
     /// <summary>A frame from a local file as the cover; streams have none.</summary>
