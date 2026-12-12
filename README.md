@@ -38,6 +38,12 @@ If you want a look (CRT scanlines, blur, seasonal overlay): start with [docs/FIL
 
 Dated from the public GitHub history. Newest first.
 
+### 2026-12-12 — Analog Clock, drawn anew
+
+![Analog Clock in its 14 styles, each at 128×128 and 64×64 pixels](docs/images/analog-clocks.png)
+
+The analog clock has 14 styles: Classic, Minimalist, Roman, Modern, Counter-Clockwise, Railway (the second hand waits at the top, the minute jumps), Skeleton with turning wheels, Retro, and new ones: **Neon, Diver, Chronograph** (weekday, seconds, 24 hours), **Rings, Radar, Orbit**. It fills its canvas and adapts from 32 pixels up. Hands tick with a small swing or glide, a date window is optional. With a transparent background colour and "Transparent background" on the canvas only the clock itself is seen. Each style brings its colours; a colour you choose yourself wins over them. Layouts saved before keep their style, but look different: black, white and red as they used to be preset now mean "as the style has it".
+
 ### 2026-12-11 — Bitmap text that fits
 
 Bitmap fonts cannot be shrunk, so a text too wide for its place used to lose its first and last letters. `CanvasText.Render` and `CanvasText.Draw` (with `maxWidth`) now take the largest font whose characters fit the width, and shorten with "…" only if even the narrowest one is too wide. All Home Assistant tiles and the Digital Clock use it. `ICanvas.GetBestBdfFontForSize(height, maxCharWidth)` is the choice behind it.
@@ -152,7 +158,7 @@ From this folder:
 ./deploy.ps1 -Configuration Release -Rid linux-arm64
 ```
 
-That publishes the host, copies every extension DLL into `deploy/Extensions/<name>/`, filters into `deploy/Filters/`, and BDFs into `deploy/Fonts/`. Copy `deploy/` to the device (keep the device’s `appsettings.json` and `server.pfx`).
+That publishes both verpixeld programs (orchestrator and wall) into one folder, copies every extension DLL into `deploy/Extensions/<name>/`, filters into `deploy/Filters/`, and BDFs into `deploy/Fonts/`. Copy `deploy/` to the device (keep the device’s `appsettings.json` and `server.pfx`).
 
 Plugin load paths at runtime (next to `verpixeld.dll`):
 
@@ -177,9 +183,9 @@ Details, templates and a checklist: [docs/EXTENSIONS.md](docs/EXTENSIONS.md) and
 
 ## Stock extensions (overview)
 
-Clocks: Analog, Digital, Binary, Flip, Word, Tetris Clock.  
-Content: Weather, News Ticker, Now Playing, Home Assistant (sensor, grid, graph, energy, weather, now-playing, climate, waste, **departures**), Advertising, Slideshow, Scroll text, GIF, YouTube, VLC, Audio, Network Stream (TPM2.NET), LAV1.  
-Visuals: Starfield, Aquarium, Lava Lamp, Falling Sand, Game of Life, Arena screensaver.
+Clocks: Analog (14 styles), Digital, Binary, Flip, Word, Tetris Clock.  
+Content: Weather, News Ticker, Now Playing, Home Assistant (sensor, grid, graph, energy, weather, now-playing, climate, waste, **departures**), Advertising, Slideshow, Scroll text, GIF, YouTube, VLC, Trailers, Audio, Network Stream (TPM2.NET), LAV1.  
+Visuals: Starfield, Night Sky, Day/Night Terminator, Aquarium, Lava Lamp, Plasma, Fireworks, Matrix Rain, Falling Sand, Game of Life, Arena screensaver.  
 Cameras: **House View** (several RTSP/HTTP cameras, lens straightened, cropped, as a moving band or grid; neighbouring cameras joined on its own setup page).  
 Games (original SkiaSharp, 1:1 pixel art, playable from Studio): Pac-Man, Snake, Pong, Space Invaders, Dino Runner, Flappy Bird, **Tetris**, **Pixel Plumber**, **Street Crosser**, **Rainbow Breakout**, **Bubble Pop**, **Bomber Maze**, **Fruit Fall**, **Turbo Kart GP** (Mode-7 kart racer: 8 themed tracks in 2 cups, Grand Prix with points and podium, CPU rivals, items, drift boosts, configurable laps, optional race audio). AutoPilot until the first Studio key; gamepads work via the browser Gamepad API; `KeyboardShortcut` on **Controls** methods.
 
