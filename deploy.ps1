@@ -5,7 +5,8 @@
     of real DLLs, corrupted/missing fonts, stale copies).
 
 .DESCRIPTION
-    1. Publishes the verpixeld app for the target RID (framework-dependent). This brings the core
+    1. Publishes verpixeld for the target RID (framework-dependent): the orchestrator (verpixeld.dll) and
+       the wall program it starts (verpixeld.Wall.dll), both into one folder. This brings the core
        libraries, the rpi-rgb-led-matrix binding, SkiaSharp's Linux native assets, the Speech SDK
        native libs, wwwroot and appsettings.json.
     2. Builds every extension and copies its MANAGED dlls into deploy/Extensions/<name>/ (only the
@@ -30,20 +31,19 @@ param(
     [string]$Configuration = "Release",
     [string]$Rid = "linux-arm64",
     [string]$Output = "",
-    [string]$VerpixeldProject = "",
+    [string]$VerpixeldRepo = "",
     [string]$FontsSource = ""
 )
 
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
 if ([string]::IsNullOrWhiteSpace($Output)) { $Output = Join-Path $root "deploy" }
-if ([string]::IsNullOrWhiteSpace($VerpixeldProject)) {
-    $VerpixeldProject = Join-Path $root "..\verpixeld\verpixeld\verpixeld.csproj"
-}
+if ([string]::IsNullOrWhiteSpace($VerpixeldRepo)) { $VerpixeldRepo = Join-Path $root "..\verpixeld" }
+$verpixeldProjects = @("verpixeld.Wall", "verpixeld.Orchestrator") | ForEach-Object { Join-Path $VerpixeldRepo "$_\$_.csproj" }
 
 function Write-Step($msg) { Write-Host "`n=== $msg ===" -ForegroundColor Cyan }
 
-if (-not (Test-Path $VerpixeldProject)) { throw "verpixeld project not found: $VerpixeldProject" }
+foreach ($project in $verpixeldProjects) { if (-not (Test-Path $project)) { throw "verpixeld project not found: $project" } }
 
 # ---------------------------------------------------------------------------
 # 1. Clean output
@@ -56,8 +56,10 @@ New-Item -ItemType Directory -Path $Output | Out-Null
 # 2. Publish the verpixeld app (app + core + native assets)
 # ---------------------------------------------------------------------------
 Write-Step "Publishing verpixeld ($Configuration, $Rid)"
-dotnet publish $VerpixeldProject -c $Configuration -r $Rid --self-contained false -o $Output --nologo
-if ($LASTEXITCODE -ne 0) { throw "verpixeld publish failed" }
+foreach ($project in $verpixeldProjects) {
+    dotnet publish $project -c $Configuration -r $Rid --self-contained false -o $Output --nologo
+    if ($LASTEXITCODE -ne 0) { throw "publish failed: $project" }
+}
 
 # DLLs already shipped with the app (so we don't duplicate them under Extensions/Filters)
 $appDlls = New-Object System.Collections.Generic.HashSet[string]

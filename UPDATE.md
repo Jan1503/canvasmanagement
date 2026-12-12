@@ -1,6 +1,6 @@
 # Updating verpixeld on a Raspberry Pi
 
-For a Pi that runs verpixeld itself. First installation: [Raspberry Pi setup](https://github.com/Jan1503/verpixeld/blob/main/verpixeld/docs/RASPBERRY_PI_SETUP.md).
+For a Pi that runs verpixeld itself. First installation: [Raspberry Pi setup](https://github.com/Jan1503/verpixeld/blob/main/docs/RASPBERRY_PI_SETUP.md).
 A Pi that only runs the [verpixeld receiver](https://github.com/Jan1503/verpixeld-receiver) needs none of this: update the host, and the receiver with `git pull && make && sudo make install`.
 
 Targets .NET 10. Run all Pi commands over SSH. Replace `<pi>` with the host/IP.
@@ -17,7 +17,7 @@ sudo apt install -y vlc                 # libVLC, only for the VLC player extens
 sudo reboot                              # if kernel/firmware updated
 ```
 FFmpeg: the packaged one has no SMB support. If you use network shares, keep or rebuild your own, see
-[FFmpeg with SMB and PulseAudio](https://github.com/Jan1503/verpixeld/blob/main/verpixeld/docs/FFMPEG_SMB.md).
+[FFmpeg with SMB and PulseAudio](https://github.com/Jan1503/verpixeld/blob/main/docs/FFMPEG_SMB.md).
 After a system upgrade check that it still starts: `ffmpeg -version`.
 
 ## 2. .NET 10 ASP.NET Core runtime (Pi, arm64)
@@ -51,7 +51,7 @@ rsync -av --exclude /appsettings.json deploy/ pi@<pi>:/home/pi/verpixeld/
 **Do not add `--delete`** without excluding `/Config`, `/Data`, `/Media`, `/Images`, `/appsettings.json`, `/server.pfx`
 and `/librgbmatrix.so.1`: they are in the same folder and would be gone.
 
-`deploy/` already contains the app (`verpixeld.dll`), all Extensions/, Filters/, and Fonts/ (BDF).
+`deploy/` already contains verpixeld (`verpixeld.dll` and the `verpixeld.Wall.dll` it starts), all Extensions/, Filters/, and Fonts/ (BDF).
 
 ## 5. Fonts (Pi)
 `deploy/Fonts/*.bdf` are copied by step 4. Verify:
@@ -61,10 +61,9 @@ ls ~/verpixeld/Fonts/*.bdf
 deploy.ps1 warns if any BDF has mismatched STARTCHAR/ENDCHAR (corrupt).
 
 ## 6. Config (Pi) — keep your appsettings.json
-Ensure `~/verpixeld/appsettings.json` has:
-- `Matrix`: Rows/Cols/ChainLength/Parallel for your panels.
-- `HomeAssistant`: `Enabled: true`, `BaseUrl`, `Token` (long-lived token).
-- `WebServer`: ports / cert as before.
+`WebServer` (ports, certificate) is read from `~/verpixeld/appsettings.json` at every start. `Matrix`, `HomeAssistant` and
+the other sections are read once: the first start of a version from 2026-12-12 or later copies them, `Config/` and `Data/`
+to `Data/Walls/<id>/`, where the settings of the wall are from then on. The old files stay as they are.
 
 ## 7. Native deps (only if missing)
 - `librgbmatrix.so.1` — built from rpi-rgb-led-matrix (required).
