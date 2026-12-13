@@ -38,6 +38,16 @@ If you want a look (CRT scanlines, blur, seasonal overlay): start with [docs/FIL
 
 Dated from the public GitHub history. Newest first.
 
+### 2026-12-12 — A coral reef and a wood fire
+
+![The aquarium by day and at night, the fireplace with its room and close up, each at 384×192 pixels](docs/images/aquarium-fireplace.png)
+
+**Aquarium**, drawn anew: a reef with anemones, sponges and sea fans, ten species of fish that bend their spine and turn round like real ones, a school, a blacktip shark, a turtle, a manta, jellyfish, crabs with proper legs and claws. Sun rays and the net of light on the sand move with the waves. `Light` follows the clock: bright by day, golden in the evening, glowing jellyfish and corals at night; or always the same. Layouts saved before keep their numbers of animals. Calm music and the sound of the water are optional and off at first.
+
+**Fireplace**, new: the flames are moving air (a small fluid simulation), so they lean, split and never repeat, and they light the stones, the logs and the whole room with its shadows. Around them a mantel clock with the real time, candles, a window that shows the time of day and snow, and a sleeping cat; from December to Epiphany also a tree, a garland and stockings. `Scene` shows the room or only the fire; walls too small for the room get the fire alone. It crackles and pops on the wall's audio panel, and the loud pops belong to the sparks you see. `Flame Speed` goes from calm to lively. "Poke the Fire" makes it flare up.
+
+For other extensions: `Relief` (in `CanvasManagement.Interfaces`) models things out of balls, tubes and plates and lights them, also by a lamp with shadows; `AmbientMusic` and `StereoReverb` make calm music without a file.
+
 ### 2026-12-12 — Analog Clock, drawn anew
 
 ![Analog Clock in its 14 styles, each at 128×128 and 64×64 pixels](docs/images/analog-clocks.png)
@@ -185,7 +195,7 @@ Details, templates and a checklist: [docs/EXTENSIONS.md](docs/EXTENSIONS.md) and
 
 Clocks: Analog (14 styles), Digital, Binary, Flip, Word, Tetris Clock.  
 Content: Weather, News Ticker, Now Playing, Home Assistant (sensor, grid, graph, energy, weather, now-playing, climate, waste, **departures**), Advertising, Slideshow, Scroll text, GIF, YouTube, VLC, Trailers, Audio, Network Stream (TPM2.NET), LAV1.  
-Visuals: Starfield, Night Sky, Day/Night Terminator, Aquarium, Lava Lamp, Plasma, Fireworks, Matrix Rain, Falling Sand, Game of Life, Arena screensaver.  
+Visuals: Starfield, Night Sky, Day/Night Terminator, Aquarium, Fireplace, Lava Lamp, Plasma, Fireworks, Matrix Rain, Falling Sand, Game of Life, Arena screensaver.  
 Cameras: **House View** (several RTSP/HTTP cameras, lens straightened, cropped, as a moving band or grid; neighbouring cameras joined on its own setup page).  
 Games (original SkiaSharp, 1:1 pixel art, playable from Studio): Pac-Man, Snake, Pong, Space Invaders, Dino Runner, Flappy Bird, **Tetris**, **Pixel Plumber**, **Street Crosser**, **Rainbow Breakout**, **Bubble Pop**, **Bomber Maze**, **Fruit Fall**, **Turbo Kart GP** (Mode-7 kart racer: 8 themed tracks in 2 cups, Grand Prix with points and podium, CPU rivals, items, drift boosts, configurable laps, optional race audio). AutoPilot until the first Studio key; gamepads work via the browser Gamepad API; `KeyboardShortcut` on **Controls** methods.
 

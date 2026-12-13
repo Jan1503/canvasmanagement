@@ -25,6 +25,7 @@
     <ProjectReference Include="..\Extensions\CanvasManagement.Extension.DigitalClock\CanvasManagement.Extension.DigitalClock.csproj" />
     <ProjectReference Include="..\Extensions\CanvasManagement.Extension.DinoRunner\CanvasManagement.Extension.DinoRunner.csproj" />
     <ProjectReference Include="..\Extensions\CanvasManagement.Extension.FallingSand\CanvasManagement.Extension.FallingSand.csproj" />
+    <ProjectReference Include="..\Extensions\CanvasManagement.Extension.Fireplace\CanvasManagement.Extension.Fireplace.csproj" />
     <ProjectReference Include="..\Extensions\CanvasManagement.Extension.FlappyBird\CanvasManagement.Extension.FlappyBird.csproj" />
     <ProjectReference Include="..\Extensions\CanvasManagement.Extension.FlipClock\CanvasManagement.Extension.FlipClock.csproj" />
     <ProjectReference Include="..\Extensions\CanvasManagement.Extension.FruitFall\CanvasManagement.Extension.FruitFall.csproj" />

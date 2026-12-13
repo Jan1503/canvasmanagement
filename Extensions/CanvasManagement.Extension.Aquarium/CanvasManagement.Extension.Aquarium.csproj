@@ -1,15 +1,23 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="SkiaSharp" />
   </ItemGroup>
+
   <ItemGroup>
-	  <ProjectReference Include="..\..\CanvasManagement.Interfaces\CanvasManagement.Interfaces.csproj" />
+    <EmbeddedResource Include="Icons\**\*.svg" />
   </ItemGroup>
+
   <ItemGroup>
-    <EmbeddedResource Include="Icons\aquarium.svg" />
+    <InternalsVisibleTo Include="CanvasManagement.Extensions.Tests" />
   </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\CanvasManagement.Interfaces\CanvasManagement.Interfaces.csproj" />
+  </ItemGroup>
+
 </Project>
