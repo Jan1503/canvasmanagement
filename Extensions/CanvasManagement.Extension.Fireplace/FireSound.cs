@@ -21,12 +21,37 @@ internal sealed class FireSound
     private int _next;
     private uint _noise = 88172645;
 
-    /// <summary>One crack: a tiny burst of noise that makes two resonances of the wood ring.</summary>
+    /// <summary>
+    ///     One crack: a few tiny tears in a row, each a burst of noise through a wide band. Nothing in it rings:
+    ///     a short tone that dies away is what a bursting bubble sounds like, not wood.
+    /// </summary>
     private struct Crack
     {
-        public float Burst, BurstDecay, Soft, Level, Pan, G1, G2;
-        public float A1, A2, B1, B2, C1, C2, D1, D2;
-        public int Left;
+        public float Burst, BurstDecay, Force, Level, Pan, Soft, Thud, Gap;
+        public Band Wood, Body;
+        public int Tears, Wait, Left;
+    }
+
+    /// <summary>A band-pass that is too wide to have a pitch.</summary>
+    private struct Band
+    {
+        private float _g, _k, _a, _s1, _s2;
+
+        public void Tune(float hz, float q, int rate)
+        {
+            _g = MathF.Tan(MathF.PI * hz / rate);
+            _k = 1 / q;
+            _a = 1 / (1 + _g * (_g + _k));
+        }
+
+        public float Next(float x)
+        {
+            var v1 = _a * (_s1 + _g * (x - _s2));
+            var v2 = _s2 + _g * v1;
+            _s1 = 2 * v1 - _s1;
+            _s2 = 2 * v2 - _s2;
+            return v1 * _k;
+        }
     }
 
     public volatile bool Fire = true, Music;
@@ -87,17 +112,20 @@ internal sealed class FireSound
                 ref var c = ref _cracks[i];
                 if (c.Left <= 0) continue;
                 c.Left--;
-                // Wood has no edge as sharp as a digital click.
-                c.Soft += (Noise() * c.Burst - c.Soft) * 0.42f;
-                var x = c.Soft;
+                if (c.Tears > 0 && --c.Wait <= 0)
+                {
+                    c.Tears--;
+                    c.Burst = c.Force;
+                    c.Force *= 0.65f + 0.25f * Noise();
+                    c.Wait = (int)(c.Gap * (1 + 0.8f * Noise()));
+                }
+                var tear = Noise() * c.Burst;
+                // Wood has no edge as sharp as a digital click, and the room swallows the highest part.
+                c.Soft += (c.Wood.Next(tear) * 1.5f + tear * 0.06f - c.Soft) * 0.36f;
+                var s = c.Soft;
+                if (c.Thud > 0) s += c.Body.Next(c.Burst) * c.Thud * 0.5f;
                 c.Burst *= c.BurstDecay;
-                var y1 = x + c.A1 * c.B1 + c.A2 * c.B2;
-                c.B2 = c.B1;
-                c.B1 = y1;
-                var y2 = x + c.C1 * c.D1 + c.C2 * c.D2;
-                c.D2 = c.D1;
-                c.D1 = y2;
-                var s = (x * 0.9f + y1 * c.G1 + y2 * c.G2) * c.Level;
+                s *= c.Level;
                 l += s * (1 - c.Pan * 0.7f);
                 r += s * (1 + c.Pan * 0.7f);
             }
@@ -127,14 +155,15 @@ internal sealed class FireSound
         var often = (1.6f + 26 * _busy) * (0.4f + 0.8f * Size);
         if (_random.NextDouble() < often * seconds)
         {
-            // Many faint ones, few loud ones.
-            var power = 0.05f * MathF.Pow(Any(0.02f, 1), -0.55f);
-            Strike(MathF.Min(0.42f, power), Any(-0.8f, 0.8f), rate, Any(1400, 5200), Any(0.0004f, 0.0016f), Any(0.0012f, 0.005f));
+            // Many faint ones, few loud ones; the loud ones come from deeper in the log.
+            var power = MathF.Min(0.42f, 0.05f * MathF.Pow(Any(0.02f, 1), -0.55f));
+            var deep = Math.Clamp((power - 0.05f) / 0.37f, 0, 1);
+            Strike(power, Any(-0.8f, 0.8f), rate, Any(800, 2100) * (1 - 0.5f * deep), Any(0.0007f, 0.0018f) * (1 + deep), _random.Next(1, 4), deep);
         }
         while (_pops.TryDequeue(out var p))
         {
-            Strike(0.4f + 0.6f * p.Power, p.Pan, rate, Any(650, 1500), Any(0.0012f, 0.003f), Any(0.007f, 0.016f));
-            Strike(0.25f + 0.3f * p.Power, p.Pan, rate, Any(2200, 4200), 0.0005f, 0.003f);
+            Strike(0.5f + 0.6f * p.Power, p.Pan, rate, Any(420, 900), Any(0.0025f, 0.005f), _random.Next(2, 5), 1.6f);
+            Strike(0.25f + 0.25f * p.Power, p.Pan, rate, Any(1100, 1900), 0.0009f, 2, 0);
             var n = _random.Next(2, 4 + (int)(9 * p.Power));
             var at = _clock;
             for (var i = 0; i < n; i++)
@@ -146,28 +175,28 @@ internal sealed class FireSound
         while (_after.TryPeek(out var next) && next.At <= _clock)
         {
             _after.Dequeue();
-            Strike(next.Power, next.Pan, rate, Any(1800, 5600), Any(0.0003f, 0.0012f), Any(0.001f, 0.004f));
+            Strike(next.Power, next.Pan, rate, Any(700, 1900), Any(0.0006f, 0.0016f), _random.Next(1, 3), next.Power);
         }
     }
 
-    private void Strike(float level, float pan, int rate, float hz, float burst, float ring)
+    /// <param name="hz">Middle of the band, 400 (a thick log) to 2100 (a splinter).</param>
+    /// <param name="burst">How long one tear takes to die away, in seconds.</param>
+    /// <param name="thud">How much of the log's body is heard, 0 for none.</param>
+    private void Strike(float level, float pan, int rate, float hz, float burst, int tears, float thud)
     {
         ref var c = ref _cracks[_next];
         _next = (_next + 1) % Voices;
         c = default;
-        c.Level = level;
+        // A lower band lets less of the noise through.
+        c.Level = level * 5.6f * MathF.Sqrt(1800 / hz);
         c.Pan = Math.Clamp(pan, -1, 1);
-        c.Burst = 1;
+        c.Force = 1;
         c.BurstDecay = MathF.Exp(-1 / (burst * rate));
-        c.Left = (int)(rate * (burst + ring) * 9);
-        var r1 = MathF.Exp(-1 / (ring * rate));
-        var r2 = MathF.Exp(-1 / (ring * 0.6f * rate));
-        var other = MathF.Min(hz * Any(1.6f, 2.4f), rate * 0.4f);
-        c.A1 = 2 * r1 * MathF.Cos(MathF.Tau * hz / rate);
-        c.A2 = -r1 * r1;
-        c.G1 = 2.6f * MathF.Sqrt(1 - r1 * r1);
-        c.G2 = 2.1f * MathF.Sqrt(1 - r2 * r2);
-        c.C1 = 2 * r2 * MathF.Cos(MathF.Tau * other / rate);
-        c.C2 = -r2 * r2;
+        c.Tears = tears;
+        c.Gap = Any(0.002f, 0.007f) * rate;
+        c.Thud = thud;
+        c.Wood.Tune(hz, 0.75f, rate);
+        c.Body.Tune(Any(130, 260), 0.8f, rate);
+        c.Left = (int)(rate * (burst * 8 + 0.012f) + c.Gap * 1.8f * tears);
     }
 }
