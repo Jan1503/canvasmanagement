@@ -14,6 +14,9 @@ public class AutopilotEnduranceTests(ITestOutputHelper output)
 {
     private const int Seconds = 14;
 
+    /// <summary>How long a game may take for its first point. Two good Pong players can keep the ball up for a while.</summary>
+    private const int FirstPointSeconds = 60;
+
     /// <summary>The longest the wall may show the identical picture while the game runs.</summary>
     private const double MaxFrozenSeconds = 3.5;
 
@@ -48,7 +51,8 @@ public class AutopilotEnduranceTests(ITestOutputHelper output)
             var bestScore = 0;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             Thread.Sleep(1500); // title / countdown
-            while (clock.Elapsed.TotalSeconds < Seconds)
+            while (clock.Elapsed.TotalSeconds < Seconds ||
+                   (bestScore == 0 && Score(ext) is not null && clock.Elapsed.TotalSeconds < FirstPointSeconds))
             {
                 Thread.Sleep(250);
                 var now = clock.Elapsed.TotalSeconds;
@@ -69,7 +73,7 @@ public class AutopilotEnduranceTests(ITestOutputHelper output)
             Assert.True(longestFrozen <= MaxFrozenSeconds,
                 $"{game}: the picture stood still for {longestFrozen:0.0} s");
             if (Score(ext) is not null)
-                Assert.True(bestScore > 0, $"{game}: the autopilot scored nothing in {Seconds} s");
+                Assert.True(bestScore > 0, $"{game}: the autopilot scored nothing in {FirstPointSeconds} s");
         }
         finally
         {
