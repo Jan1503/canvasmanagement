@@ -38,6 +38,14 @@ If you want a look (CRT scanlines, blur, seasonal overlay): start with [docs/FIL
 
 Dated from the public GitHub history. Newest first.
 
+### 2026-12-14 — Fireworks as on a photo, and a fire that burns down
+
+![Fireworks: a bouquet over a lake, the year written with sparklers, a finale, a snowflake, golden willows, a countdown](docs/images/fireworks.png)
+
+**Fireworks**, drawn anew like a photo with a long exposure: light adds up without a limit, every star draws its track, embers cool from gold to red, bright shells shine into the drifting smoke. Fifteen kinds of shells (peony, chrysanthemum, willow, kamuro, palm, saturn, crossette, crackling stars and more), fans, salvos and a finale. Between them figures (`Figures`: heart, smiley, cat, butterfly and others, some only at Christmas or New Year), the year (`Show Year`, in December already the next one) and your own `Text`, written with sparklers. The **countdown** shows the last hour before New Year, or before any time or date (`Countdown To`), counts the last ten seconds in large numbers and ends in a finale; "Countdown Now" tries it out. `Ground` puts a dark town or a lake with reflections below the sky. Sound is optional and off at first. Layouts saved before keep working, the old particle settings are gone.
+
+**Fireplace**: the wood burns down. The flames get smaller, the logs char and fall in with a shower of sparks until single flames flicker over the embers; then new logs are put on and the fire grows again. `Burn Time` is 30 minutes, 0 keeps the fire high for ever, "Add Wood" does it at once.
+
 ### 2026-12-12 — A coral reef and a wood fire
 
 ![The aquarium by day and at night, the fireplace with its room and close up, each at 384×192 pixels](docs/images/aquarium-fireplace.png)
