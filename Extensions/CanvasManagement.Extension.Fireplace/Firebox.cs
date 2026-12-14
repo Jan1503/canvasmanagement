@@ -17,15 +17,18 @@ internal sealed class Firebox : IDisposable
 
     private readonly int _w, _h;
     private readonly float _wide, _scale;
-    private readonly LitPicture _bricks, _logs;
+    private readonly LitPicture _bricks;
+    private readonly Wood?[] _piles = new Wood?[6];
+    private readonly CancellationTokenSource _end = new();
+    private readonly Task _carpenter;
     private readonly Fluid _air, _behind;
-    private readonly float[] _ember;
-    private readonly int _emberTop;
     private readonly SKBitmap _flames, _front, _embers, _haze;
     private readonly SKPaint _add = new() { BlendMode = SKBlendMode.Plus };
     private readonly Spark[] _sparks = new Spark[90];
     private readonly Random _random;
-    private float _time, _flare, _left = 0.8f, _centre = 0.9f, _right = 0.8f, _untilSpark;
+    private float _time, _flare, _left = 0.8f, _centre = 0.9f, _right = 0.8f, _untilSpark, _change = 1, _changeTime = 1, _low;
+    private Pile _pile, _old;
+    private float _alive = 1;
 
     private struct Spark
     {
@@ -35,7 +38,8 @@ internal sealed class Firebox : IDisposable
     /// <param name="width">Pixels.</param>
     /// <param name="height">Pixels.</param>
     /// <param name="random">For everything that happens by chance.</param>
-    public Firebox(int width, int height, Random random)
+    /// <param name="pile">How the wood lies at first.</param>
+    public Firebox(int width, int height, Random random, Pile pile = Pile.Full)
     {
         _random = random;
         _w = Math.Max(8, width);
@@ -55,26 +59,15 @@ internal sealed class Firebox : IDisposable
         Wall(wall);
         _bricks = new LitPicture(wall, lamps, 52, _w, _h, 0.95f);
 
-        var logs = New(0.3f);
-        var glow = New(0);
-        glow.Shadow = 0;
-        glow.Light = new Vector3(0, 0.01f, -1);
-        Wood(logs, glow);
-        _logs = new LitPicture(logs, lamps, 40, _w, _h, 0.62f);
-        _ember = new float[_w * _h];
-        using (var big = glow.ToImage())
-        using (var small = Shrink(big, _w, _h))
-        using (var px = SKBitmap.FromImage(small))
+        _pile = _old = pile;
+        _low = Low(pile);
+        _piles[(int)pile] = new Wood(this, pile, unit, lamps);
+        // The others later, while this one burns; each takes a moment.
+        _carpenter = Task.Run(() =>
         {
-            _emberTop = _h;
-            for (var y = 0; y < _h; y++)
-            for (var x = 0; x < _w; x++)
-            {
-                var v = px.GetPixel(x, y).Red / 255f;
-                _ember[y * _w + x] = v;
-                if (v > 0.01f) _emberTop = Math.Min(_emberTop, y);
-            }
-        }
+            for (var i = 0; i < _piles.Length && !_end.IsCancellationRequested; i++)
+                if (_piles[i] == null) Volatile.Write(ref _piles[i], new Wood(this, (Pile)i, unit, lamps));
+        });
 
         var info = new SKImageInfo(_w, _h, SKColorType.Bgra8888, SKAlphaType.Premul);
         _flames = new SKBitmap(info);
@@ -89,8 +82,72 @@ internal sealed class Firebox : IDisposable
         }
     }
 
+    /// <summary>One state of the wood: its picture in the lights of the fire, and where it glows.</summary>
+    private sealed class Wood : IDisposable
+    {
+        public readonly LitPicture Logs;
+        public readonly float[] Ember;
+
+        public Wood(Firebox box, Pile pile, float unit, Vector3[] lamps)
+        {
+            Relief New(float light) => new((int)(box._wide * unit), (int)(High * unit), unit, 0, 0) { Ambient = light };
+            var logs = New(0.3f);
+            var glow = New(0);
+            glow.Shadow = 0;
+            glow.Light = new Vector3(0, 0.01f, -1);
+            box.Stack(logs, glow, pile);
+            Logs = new LitPicture(logs, lamps, 40, box._w, box._h, 0.62f);
+            Ember = new float[box._w * box._h];
+            using var big = glow.ToImage();
+            using var small = Relief.Shrink(big, box._w, box._h);
+            using var px = SKBitmap.FromImage(small);
+            for (var y = 0; y < box._h; y++)
+            for (var x = 0; x < box._w; x++)
+                Ember[y * box._w + x] = px.GetPixel(x, y).Red / 255f;
+        }
+
+        public void Dispose() => Logs.Dispose();
+    }
+
+    /// <summary>How much lower the flames sit than on a full pile.</summary>
+    private static float Low(Pile pile) => pile switch { Pile.Slumped => 4, Pile.Broken => 8, Pile.Remains => 12, Pile.First => 6, _ => 0 };
+
+    /// <summary>All states of the wood are there.</summary>
+    internal bool Ready => _carpenter.IsCompleted;
+
+    /// <summary>
+    ///     How the wood should lie. It falls in with a shower of sparks, new logs drop into place, and new wood
+    ///     chars slowly.
+    /// </summary>
+    public void Arrange(Pile pile)
+    {
+        if (pile == _pile || _change < 1 || Volatile.Read(ref _piles[(int)pile]) == null) return;
+        _old = _pile;
+        _pile = pile;
+        _change = 0;
+        _embers.Erase(SKColors.Transparent);
+        if (pile == Pile.Full) _changeTime = 45;
+        else if (pile is Pile.First or Pile.Fresh)
+        {
+            _changeTime = 0.22f;
+            for (var i = 0; i < 2; i++) Pop(0.55f);
+        }
+        else
+        {
+            _changeTime = 0.4f;
+            _flare = MathF.Max(_flare, 0.35f);
+            for (var i = 0; i < 3; i++) Pop(1);
+        }
+    }
+
+    /// <summary>How much the embers glow, about 1.</summary>
+    public float Embers { get; set; } = 1;
+
     /// <summary>0..1: a few small flames to a blaze.</summary>
     public float Size { get; set; } = 0.7f;
+
+    /// <summary>1 while the wood burns well; towards 0 single flames come and go over the embers.</summary>
+    public float Alive { get; set; } = 1;
 
     /// <summary>1: a lively fire; less of it burns calmly.</summary>
     public float Speed { get; set; } = 0.5f;
@@ -160,20 +217,21 @@ internal sealed class Firebox : IDisposable
         r.Plate(ash, (x, y, _, _) => Rgb(0x6E645C) * (0.4f + 0.8f * SmoothNoise.Fbm(x * 0.5f, y * 1.2f, 4, 8)), 35);
     }
 
-    private void Wood(Relief logs, Relief glow)
+    private void Stack(Relief logs, Relief glow, Pile pile)
     {
+        var old = pile is not (Pile.Full or Pile.Slumped); // a thick bed of embers
         var piles = Piles;
         var f = Stretch;
         var reach = MathF.Min(_wide / 2, 104 * MathF.Max(1, f)) / f;
 
         // The bed: lumps of charcoal, bright inside.
         var rnd = new Random(7);
-        for (var i = 0; i < _wide * 0.75f; i++)
+        for (var i = 0; i < _wide * (old ? 1.15f : 0.75f); i++)
         {
             var x = (float)rnd.NextDouble() * _wide;
             var at = Off(x) / reach;
             if (at > 0.9f || rnd.NextDouble() < at * at * 0.8) continue;
-            var y = Floor - 1 + (float)rnd.NextDouble() * 5 - (1 - at) * 6 * (float)rnd.NextDouble();
+            var y = Floor - 1 + (float)rnd.NextDouble() * 5 - (1 - at) * (old ? 9 : 6) * (float)rnd.NextDouble();
             var size = 1.6f + 2.6f * (float)rnd.NextDouble();
             var hot = (1 - at * 0.8f) * (0.5f + 0.5f * (float)rnd.NextDouble());
             var z = 8 + (y - 88) * 0.6f;
@@ -197,10 +255,43 @@ internal sealed class Firebox : IDisposable
             Iron(new Vector3(cx - 64 * f, 95, 1.8f), new Vector3(cx + 64 * f, 95, 1.8f));
             for (var t = -4; t <= 4; t++) Iron(new Vector3(cx + t * 12.5f * f, 95, 1.2f), new Vector3(cx + t * 12.5f * f, 85.5f, 1.2f));
 
-            Log(cx - 62 * f, 77, cx + 56 * f, 81, 9.5f, -4, 1 + g * 10);
-            Log(cx - 52 * f, 88, cx + 66 * f, 86, 9, 10, 2 + g * 10);
-            Log(cx - 40 * f, 78, cx + 18 * f, 59, 7.6f, 5, 3 + g * 10);
-            Log(cx + 50 * f, 75, cx - 14 * f, 63, 6.8f, 13, 4 + g * 10);
+            var n = g * 10;
+            switch (pile)
+            {
+                case Pile.Full:
+                case Pile.Fresh:
+                    var burnt = pile == Pile.Full ? 1 : 0.1f;
+                    Log(cx - 62 * f, 77, cx + 56 * f, 81, 9.5f, -4, 1 + n, burnt);
+                    Log(cx - 52 * f, 88, cx + 66 * f, 86, 9, 10, 2 + n, burnt);
+                    Log(cx - 40 * f, 78, cx + 18 * f, 59, 7.6f, 5, 3 + n, burnt);
+                    Log(cx + 50 * f, 75, cx - 14 * f, 63, 6.8f, 13, 4 + n, burnt);
+                    break;
+                case Pile.Slumped:
+                    Log(cx - 61 * f, 80, cx + 55 * f, 83, 8, -4, 1 + n, 1.2f);
+                    Log(cx - 52 * f, 89, cx + 65 * f, 88, 7.8f, 10, 2 + n, 1.2f);
+                    Log(cx - 45 * f, 81, cx + 16 * f, 70, 6.2f, 5, 3 + n, 1.25f);
+                    Log(cx + 49 * f, 80, cx - 15 * f, 73, 5.4f, 13, 4 + n, 1.25f);
+                    break;
+                case Pile.Broken:
+                    Log(cx - 59 * f, 85, cx + 4 * f, 88, 6.2f, -4, 1 + n, 1.5f);
+                    Log(cx + 10 * f, 90, cx + 53 * f, 85, 6, -4, 5 + n, 1.5f);
+                    Log(cx - 50 * f, 89, cx - 6 * f, 93, 6.4f, 10, 2 + n, 1.5f);
+                    Log(cx + 4 * f, 93, cx + 62 * f, 89, 6.2f, 10, 6 + n, 1.5f);
+                    Log(cx - 30 * f, 84, cx + 12 * f, 79, 4.6f, 13, 3 + n, 1.6f);
+                    break;
+                case Pile.First:
+                    Log(cx - 62 * f, 79, cx + 56 * f, 82, 9.5f, -4, 1 + n, 0.1f);
+                    Log(cx - 36 * f, 92, cx - 12 * f, 93, 4.4f, 8, 7 + n, 2);
+                    Log(cx - 52 * f, 88, cx + 66 * f, 86, 9, 10, 2 + n, 0.1f);
+                    break;
+                case Pile.Remains:
+                    Log(cx - 55 * f, 91, cx - 24 * f, 92, 4.6f, -2, 1 + n, 2);
+                    Log(cx - 30 * f, 93, cx - 4 * f, 91, 4.4f, 9, 7 + n, 2);
+                    Log(cx + 2 * f, 91, cx + 30 * f, 93, 4.2f, 7, 8 + n, 2);
+                    Log(cx + 34 * f, 92, cx + 57 * f, 90, 4.6f, 3, 6 + n, 2);
+                    Log(cx - 12 * f, 88, cx + 10 * f, 86, 3.4f, 12, 3 + n, 2);
+                    break;
+            }
         }
 
         void Iron(Vector3 a, Vector3 b)
@@ -209,8 +300,10 @@ internal sealed class Firebox : IDisposable
             glow.Tube(new[] { a, b }, (_, _, _, _) => Vector3.Zero, 24);
         }
 
-        void Log(float ax, float ay, float bx, float by, float radius, float z, int seed)
+        void Log(float ax, float ay, float bx, float by, float radius, float z, int seed, float burn)
         {
+            // 0.1: bark; 1: charred where the fire is; 2: charcoal from end to end.
+            var shift = (burn - 1) * 0.6f;
             // Not quite straight, with the bark's ridges along it.
             radius *= MathF.Min(1.12f, 0.45f + 0.65f * f);
             const int bits = 22;
@@ -231,14 +324,14 @@ internal sealed class Firebox : IDisposable
             logs.Tube(pts, (x, y, u, v) =>
             {
                 var ridge = SmoothNoise.Fbm(u * 14, v * 7 + seed * 3, 3, seed);
-                var burnt = Smooth(0.95f, 0.5f, MathF.Abs(u - 0.5f) * 2 + (SmoothNoise.Fbm(u * 8, v * 3, 2, seed + 9) - 0.5f) * 0.8f);
+                var burnt = Smooth(0.95f, 0.5f, MathF.Abs(u - 0.5f) * 2 - shift + (SmoothNoise.Fbm(u * 8, v * 3, 2, seed + 9) - 0.5f) * 0.8f);
                 var bark = Mix(Rgb(0x2E1C12), Rgb(0x8A6040), Smooth(0.25f, 0.75f, ridge));
                 var coal = Mix(Rgb(0x120E0D), Rgb(0x5C544E), Smooth(0.5f, 0.85f, SmoothNoise.Fbm(u * 18 + 3, v * 5, 3, seed + 2)));
                 return Mix(bark, coal, burnt) * (1 - 0.75f * Crack(x, y, u, v));
             }, z, 0.12f, cut: true);
             glow.Tube(pts, (x, y, u, v) =>
             {
-                var middle = Smooth(1, 0.35f, MathF.Abs(u - 0.5f) * 2);
+                var middle = Smooth(1, 0.35f, MathF.Abs(u - 0.5f) * 2 - shift) * MathF.Min(1, burn);
                 var under = 0.25f + 0.75f * Smooth(-0.5f, 0.9f, v * MathF.Sign(bx - ax));
                 var rim = Smooth(0.5f, 0.9f, SmoothNoise.Fbm(u * 9, v * 2.5f, 3, seed + 70)) * 0.45f;
                 return new Vector3(middle * (under * 0.95f * Crack(x, y, u, v) + rim * under));
@@ -251,7 +344,7 @@ internal sealed class Firebox : IDisposable
             logs.Ball(ex, ey, radius * 0.3f, radius * 0.97f, (x, y, u, v) =>
             {
                 var ring = MathF.Sqrt(u * u + v * v);
-                return Mix(Rgb(0xC69A66), Rgb(0x8A5A34), 0.5f + 0.5f * MathF.Sin(ring * 19)) * (ring > 0.86f ? 0.45f : 1);
+                return Mix(Mix(Rgb(0xC69A66), Rgb(0x8A5A34), 0.5f + 0.5f * MathF.Sin(ring * 19)) * (ring > 0.86f ? 0.45f : 1), Rgb(0x2A2422), (burn - 1) * 1.6f);
             }, z + radius * 0.93f, 0.4f);
             glow.Ball(ex, ey, radius * 0.3f, radius * 0.97f, (_, _, _, _) => Vector3.Zero, z + radius * 0.93f, 0.4f);
         }
@@ -312,8 +405,11 @@ internal sealed class Firebox : IDisposable
         var flow = dt * Speed;
         _time += flow;
         _flare = MathF.Max(0, _flare - dt * 0.45f);
-        var size = Math.Clamp(Size + _flare * 0.45f, 0.05f, 1.3f);
-        _air.Cooling = _behind.Cooling = 2.35f - 1.2f * size;
+        _change = MathF.Min(1, _change + dt / _changeTime);
+        _low += (Low(_pile) - _low) * (1 - MathF.Exp(-dt * 3));
+        _alive = MathF.Min(1, Alive + _flare * 0.6f);
+        var size = Math.Clamp(Size + _flare * 0.45f, 0.02f, 1.3f);
+        _air.Cooling = _behind.Cooling = 2.35f - 1.2f * size + 0.5f * (1 - _alive);
         _air.Wind = _behind.Wind = (SmoothNoise.At(_time * 0.3f, 3) - 0.5f) * 0.8f;
         var steps = Math.Max(1, (int)MathF.Ceiling(flow / 0.018f));
         for (var s = 0; s < steps; s++)
@@ -370,12 +466,14 @@ internal sealed class Firebox : IDisposable
             // Places that burn well wander slowly; on top of that the quick flutter.
             var place = SmoothNoise.At(ux * 0.055f + other, _time * 0.22f, 2);
             // The heart of the fire never goes out, so it stays one fire.
-            place += (0.62f - place) * 0.6f * Smooth(34, 8, off);
+            place += (0.62f - place) * 0.6f * _alive * Smooth(34, 8, off);
             var quick = SmoothNoise.At(ux * 0.17f + other, _time * 2.7f, 9);
-            var power = seat * (0.35f + 0.8f * size) * (0.35f + 0.95f * place + 0.55f * quick);
-            if (power < 0.3f) continue;
-            var heat = MathF.Min(1.6f, power * 1.7f) * Smooth(0.28f, 0.6f, power);
-            var top = (int)((82 - 8 * seat) * unit);
+            var power = seat * (0.35f + 0.8f * size) * (0.35f + 0.95f * place + 0.55f * quick) * (0.72f + 0.28f * _alive);
+            // A dying fire: small flames that come and go, but each is a real one.
+            var weak = 1 - _alive;
+            if (power < 0.3f - 0.06f * weak) continue;
+            var heat = MathF.Min(1.6f, power * (1.7f + 0.9f * weak)) * Smooth(0.28f - 0.06f * weak, 0.6f - 0.25f * weak, power);
+            var top = (int)((82 + _low - 8 * seat) * unit);
             for (var y = top; y < top + MathF.Max(2, 7 * unit); y++) air.Feed(x, y, heat, 0.36f * power * dt);
         }
         air.Step(dt);
@@ -394,7 +492,7 @@ internal sealed class Firebox : IDisposable
             sum[x * 3 / w] += t * t;
         }
         var norm = 9f * 11 / (w * h) * 3;
-        float Next(float old, float s, float share) => old + (MathF.Min(1.6f, 0.22f + MathF.Sqrt(s * norm) * share) - old) * quick;
+        float Next(float old, float s, float share) => old + (MathF.Min(1.6f, 0.22f + 0.16f * (1 - _alive) * Embers + MathF.Sqrt(s * norm) * share) - old) * quick;
         _left = Next(_left, sum[0], 1.05f);
         _centre = Next(_centre, sum[1], 0.72f);
         _right = Next(_right, sum[2], 1.05f);
@@ -466,7 +564,7 @@ internal sealed class Firebox : IDisposable
             var v = (y + 0.5f) / _h;
             // Seen in front of the logs: the fire behind once more, lower and thinner.
             var unitY = (y + 0.5f) / _scale;
-            var fy = (82 - (91 - unitY) * 1.75f) / High;
+            var fy = (82 + _low - (91 + _low * 0.5f - unitY) * 1.75f) / High;
             var rise = Smooth(0.01f, 0.3f, fy); // tips fade out before the simulation ends
             // They sway, and they are pointed: higher up less of each is left.
             var sway = (SmoothNoise.At(unitY * 0.07f + _time * 1.6f, 4.7f, 64) - 0.5f) * 12 * _scale;
@@ -489,15 +587,20 @@ internal sealed class Firebox : IDisposable
     private void PaintEmbers()
     {
         var to = MemoryMarshal.Cast<byte, uint>(_embers.GetPixelSpan());
-        var breath = 0.75f + 0.25f * _centre;
-        for (var y = _emberTop; y < _h; y++)
+        var breath = (0.75f + 0.25f * _centre) * Embers;
+        float[] now = _piles[(int)_pile]!.Ember, before = _piles[(int)_old]!.Ember;
+        for (var y = _h * 2 / 5; y < _h; y++)
         {
             var uy = y / _scale;
             for (var x = 0; x < _w; x++)
             {
                 var i = y * _w + x;
-                var p = _ember[i];
-                if (p <= 0.01f) continue;
+                var p = now[i] + (before[i] - now[i]) * (1 - _change);
+                if (p <= 0.01f)
+                {
+                    to[i] = 0;
+                    continue;
+                }
                 // A breath of air wanders over the embers.
                 var n = SmoothNoise.At(x / _scale * 0.085f + _time * 0.12f, uy * 0.13f, _time * 0.55f, 77);
                 to[i] = ColorOf(MathF.Pow(p, 0.8f) * breath * (0.5f + 1.2f * n));
@@ -539,7 +642,7 @@ internal sealed class Firebox : IDisposable
         _bricks.Draw(c, to, light);
         _add.Color = SKColors.White;
         c.DrawBitmap(_flames, left, top); // bright flames hide the bricks, thin ones do not
-        _logs.Draw(c, to, light);
+        DrawWood(c, to, light);
         c.DrawBitmap(_embers, left, top, _add);
         c.DrawBitmap(_front, left, top);
 
@@ -554,6 +657,32 @@ internal sealed class Firebox : IDisposable
         }
     }
 
+    private void DrawWood(SKCanvas c, SKRect to, Glow light)
+    {
+        LitPicture now = _piles[(int)_pile]!.Logs, before = _piles[(int)_old]!.Logs;
+        if (_change >= 1)
+        {
+            now.Draw(c, to, light);
+            return;
+        }
+        void Faded(LitPicture wood, float strength, float down)
+        {
+            var at = to;
+            at.Offset(0, down * _scale);
+            _fade.Color = SKColors.White.WithAlpha((byte)(255 * Math.Clamp(strength, 0, 1)));
+            c.SaveLayer(to, _fade);
+            wood.Draw(c, at, light);
+            c.Restore();
+        }
+        // New logs come from above, old ones sink; charring only changes the colour.
+        var laid = _pile is Pile.First or Pile.Fresh;
+        var sinks = !laid && _pile != Pile.Full;
+        if (sinks) Faded(before, (1 - _change) * 1.6f, 9 * _change * _change);
+        else before.Draw(c, to, light);
+        Faded(now, _change * (sinks ? 1.6f : 1), laid ? -14 * (1 - _change) : 0);
+    }
+
+    private readonly SKPaint _fade = new();
     private readonly SKPaint _spark = new() { BlendMode = SKBlendMode.Plus, IsAntialias = true, StrokeCap = SKStrokeCap.Round, Style = SKPaintStyle.Stroke };
 
     /// <summary>The glow of the flames over everything near them; drawn last.</summary>
@@ -570,8 +699,12 @@ internal sealed class Firebox : IDisposable
 
     public void Dispose()
     {
+        _end.Cancel();
+        _carpenter.Wait();
+        _end.Dispose();
         _bricks.Dispose();
-        _logs.Dispose();
+        foreach (var pile in _piles) pile?.Dispose();
+        _fade.Dispose();
         _flames.Dispose();
         _front.Dispose();
         _embers.Dispose();

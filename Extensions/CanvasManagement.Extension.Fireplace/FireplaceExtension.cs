@@ -47,6 +47,7 @@ public sealed class FireplaceExtension : FrameExtension, ICanvasAudioSource
     private Firebox? _box;
     private Room? _room;
     private object? _madeFor;
+    private BurnCycle _cycle = new();
 
     internal FireplaceExtension(ICanvas canvas) : base(canvas)
     {
@@ -54,6 +55,9 @@ public sealed class FireplaceExtension : FrameExtension, ICanvasAudioSource
 
     /// <summary>Today's time; tests set it.</summary>
     internal Func<DateTime> Now { get; set; } = () => DateTime.Now;
+
+    /// <summary>How much faster than in life the wood burns down; for tests.</summary>
+    internal float Haste { get; set; } = 1;
 
     public override string Name => "Fireplace";
 
@@ -63,6 +67,9 @@ public sealed class FireplaceExtension : FrameExtension, ICanvasAudioSource
 
     [ExtensionParameter("Fire Size", "From a few small flames to a blaze (%)", DefaultValue = 70, MinValue = 10, MaxValue = 100)]
     public int FireSize { get; set { field = Math.Clamp(value, 10, 100); _sound.Size = field / 100f; } } = 70;
+
+    [ExtensionParameter("Burn Time", "Minutes until the wood has burnt down and new logs are put on; 0 = it always burns high", DefaultValue = 30, MinValue = 0, MaxValue = 240, Unit = "min")]
+    public int BurnTime { get; set => field = Math.Clamp(value, 0, 240); } = 30;
 
     [ExtensionParameter("Flame Speed", "From calm, slow flames to a lively fire (%)", DefaultValue = 50, MinValue = 20, MaxValue = 100)]
     public int FlameSpeed { get; set => field = Math.Clamp(value, 20, 100); } = 50;
@@ -100,13 +107,23 @@ public sealed class FireplaceExtension : FrameExtension, ICanvasAudioSource
         lock (Sync) _box?.Poke();
     }
 
+    [ExtensionMethod("Add Wood", "Puts new logs on the fire", Category = "Fire", Order = 2)]
+    public void AddWood()
+    {
+        lock (Sync) _cycle.AddWood();
+    }
+
     #endregion
 
     bool ICanvasAudioSource.IsAudible => IsRunning && Volume > 0 && (FireSounds || Music);
 
     void ICanvasAudioSource.Mix(Span<float> stereo, int sampleRate) => _sound.Mix(stereo, sampleRate);
 
-    protected override void OnStart() => _madeFor = null;
+    protected override void OnStart()
+    {
+        _madeFor = null;
+        _cycle = new BurnCycle();
+    }
 
     protected override void OnStop() => Clear();
 
@@ -137,9 +154,9 @@ public sealed class FireplaceExtension : FrameExtension, ICanvasAudioSource
         if (room)
         {
             _room = new Room(w, h, MathF.Min(h / Room.High, w / 200f), Window, Cat, festive);
-            _box = new Firebox((int)MathF.Ceiling(_room.Opening.Width), (int)MathF.Ceiling(_room.Opening.Height), _random);
+            _box = new Firebox((int)MathF.Ceiling(_room.Opening.Width), (int)MathF.Ceiling(_room.Opening.Height), _random, _cycle.Pile);
         }
-        else _box = new Firebox((int)(w * Near), (int)(h * Near), _random);
+        else _box = new Firebox((int)(w * Near), (int)(h * Near), _random, _cycle.Pile);
         _box.Popped = _sound.Pop;
     }
 
@@ -170,7 +187,13 @@ public sealed class FireplaceExtension : FrameExtension, ICanvasAudioSource
         Build(width, height, now);
         dt = Math.Min(dt, 0.05f);
         var box = _box!;
-        box.Size = FireSize / 100f;
+        _cycle.Minutes = BurnTime;
+        _cycle.Update(dt * Haste);
+        box.Size = FireSize / 100f * _cycle.Flames;
+        box.Alive = Math.Min(1, _cycle.Flames * 3.2f);
+        box.Embers = _cycle.Embers;
+        box.Arrange(_cycle.Pile);
+        _sound.Size = box.Size;
         box.Speed = FlameSpeed / 100f;
         box.Update(dt);
         canvas.Clear(SKColors.Black);
