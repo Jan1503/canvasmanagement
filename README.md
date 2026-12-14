@@ -66,7 +66,7 @@ Fonts that share a height (6x13, 7x13, 8x13, 8x13B) used to be picked at random 
 
 ### 2026-10-17 — Live display resize
 
-`CanvasManager.Resize` swaps the composite bitmap while the render loop is running. Existing canvases keep their size and position; pixels outside them stay black. The VLC extension leaves audio off inside a container, and on Linux when no ALSA card can be opened, so a missing sound device does not retry forever.
+`CanvasManager.Resize` swaps the composite bitmap while the render loop is running. Existing canvases keep their size and position; pixels outside them stay black. The VLC extension leaves audio off inside a container, and on Linux when no ALSA card can be opened, so a missing sound device does not retry forever. It connects live streams (RTSP, FLV, MJPEG, HLS) again when they end or when no new picture arrives for ten seconds, for example after the network was gone, and keeps trying until the camera is back. Files and recordings are left alone.
 
 ### 2026-08-26 — Playable LED games, 1:1 pixel art
 

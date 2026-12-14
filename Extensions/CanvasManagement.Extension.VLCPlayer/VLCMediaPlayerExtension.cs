@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using CanvasManagement.Interfaces;
 using LibVLCSharp.Shared;
 using SkiaSharp;
@@ -206,6 +207,10 @@ public sealed class VLCMediaPlayerExtension : ICanvasExtension, IDisposable, ICa
     private Process? _relay;
     private StreamMediaInput? _relayInput;
     private static bool? _hasLive555;
+
+    // Live streams are connected again when they end or stand still.
+    private readonly LiveWatch _watch = new();
+    private Timer? _watchTimer;
     private bool _loop;
     private MediaPlayer? _mediaPlayer;
 
@@ -262,7 +267,7 @@ public sealed class VLCMediaPlayerExtension : ICanvasExtension, IDisposable, ICa
             {
                 var oldValue = _mediaUrl;
                 _mediaUrl = value;
-                Console.WriteLine($"[VLC] MediaUrl property set to: {value}");
+                Console.WriteLine($"[VLC] MediaUrl property set to: {HidePassword(value)}");
 
                 // Don't auto-play immediately when URL changes during configuration
                 // Wait for all parameters to be set (credentials might come after URL)
@@ -611,7 +616,7 @@ public sealed class VLCMediaPlayerExtension : ICanvasExtension, IDisposable, ICa
     {
         if (_mediaPlayer != null && IsRunning)
         {
-            _mediaPlayer.Stop();
+            StopPlayer();
             StopRelay();
             Console.WriteLine("[VLC] Playback stopped");
         }
@@ -626,7 +631,7 @@ public sealed class VLCMediaPlayerExtension : ICanvasExtension, IDisposable, ICa
     {
         if (_mediaPlayer != null && IsRunning && !string.IsNullOrWhiteSpace(_mediaUrl))
         {
-            _mediaPlayer.Stop();
+            StopPlayer();
             Thread.Sleep(100);
             LoadAndPlayMedia(_mediaUrl);
             Console.WriteLine("[VLC] Playback restarted");
@@ -776,7 +781,7 @@ public sealed class VLCMediaPlayerExtension : ICanvasExtension, IDisposable, ICa
         
         if (IsRunning)
         {
-            Console.WriteLine($"[VLC] Playing new URL: {url}");
+            Console.WriteLine($"[VLC] Playing new URL: {HidePassword(url)}");
             Task.Run(() => LoadAndPlayMedia(url));
         }
         else
@@ -1004,18 +1009,18 @@ public sealed class VLCMediaPlayerExtension : ICanvasExtension, IDisposable, ICa
                 _mediaPlayer.EncounteredError += (s, e) =>
                 {
                     Console.WriteLine("[VLC] Event: Error encountered!");
-                    ReconnectLive();
                 };
 
                 IsRunning = true;
+                _watchTimer = new Timer(_ => WatchLive(), null, WatchEvery, WatchEvery);
                 Console.WriteLine("[VLC] Extension started successfully");
-                Console.WriteLine($"[VLC] Current MediaUrl: '{_mediaUrl}'");
+                Console.WriteLine($"[VLC] Current MediaUrl: '{HidePassword(_mediaUrl)}'");
                 Console.WriteLine($"[VLC] AutoPlay: {_autoPlay}");
 
                 // Auto-play if configured
                 if (_autoPlay && !string.IsNullOrWhiteSpace(_mediaUrl))
                 {
-                    Console.WriteLine($"[VLC] Auto-playing media: {_mediaUrl}");
+                    Console.WriteLine($"[VLC] Auto-playing media: {HidePassword(_mediaUrl)}");
                     Task.Run(() => LoadAndPlayMedia(_mediaUrl));
                 }
                 else if (string.IsNullOrWhiteSpace(_mediaUrl))
@@ -1068,12 +1073,14 @@ public sealed class VLCMediaPlayerExtension : ICanvasExtension, IDisposable, ICa
                 return;
 
             IsRunning = false;
+            _watchTimer?.Dispose();
+            _watchTimer = null;
             _boardAudio = false;
             FlushRing();
 
             try
             {
-                _mediaPlayer?.Stop();
+                StopPlayer();
             }
             catch (Exception ex)
             {
@@ -1122,29 +1129,62 @@ public sealed class VLCMediaPlayerExtension : ICanvasExtension, IDisposable, ICa
         }
     }
 
-    /// <summary>A camera stream only ends when the camera or the network drops it: connect again.</summary>
-    private bool ReconnectLive()
+    private static readonly TimeSpan WatchEvery = TimeSpan.FromSeconds(1);
+
+    /// <summary>Uptime of the machine: unlike the clock it never jumps.</summary>
+    private static TimeSpan Now => TimeSpan.FromMilliseconds(Environment.TickCount64);
+
+    /// <summary>
+    ///     Once a second: connects a live stream again when it ended, failed or stands still. The lock keeps the
+    ///     player from being disposed meanwhile; when it is taken (media loads), the next second will do.
+    /// </summary>
+    private void WatchLive()
     {
-        if (_relay != null && IsRunning && !string.IsNullOrWhiteSpace(_mediaUrl))
+        if (!Monitor.TryEnter(_lock))
+            return;
+        string url;
+        try
         {
-            var url = _mediaUrl;
-            Task.Run(async () =>
+            if (!IsRunning || _isLoadingMedia || _mediaPlayer == null || string.IsNullOrWhiteSpace(_mediaUrl))
+                return;
+            var phase = _mediaPlayer.State switch
             {
-                await Task.Delay(3000);
-                if (!IsRunning || url != _mediaUrl) return;
-                Console.WriteLine("[VLC] Stream ended, connecting again");
-                try { _mediaPlayer?.Stop(); } catch { /* already stopped */ }
-                LoadAndPlayMedia(url);
-            });
-            return true;
+                VLCState.Opening => PlayPhase.Opening,
+                VLCState.Playing or VLCState.Buffering => PlayPhase.Playing,
+                VLCState.Ended or VLCState.Error => PlayPhase.Over,
+                _ => PlayPhase.Idle
+            };
+            if (!_watch.Lost(phase, _mediaPlayer.Time, Pictures(_mediaPlayer), _mediaPlayer.Length, Now))
+                return;
+            Console.WriteLine(phase == PlayPhase.Over
+                ? "[VLC] Live stream ended, connecting again"
+                : "[VLC] No new pictures from the live stream, connecting again");
+            url = _mediaUrl;
+            StopPlayer();
         }
-        return false;
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[VLC] Watching the live stream failed: {ex.Message}");
+            return;
+        }
+        finally
+        {
+            Monitor.Exit(_lock);
+        }
+        LoadAndPlayMedia(url, again: true);
+    }
+
+    /// <summary>Pictures decoded so far. MJPEG cameras have no playback time, only this tells that they live.</summary>
+    private static long Pictures(MediaPlayer player)
+    {
+        using var media = player.Media;
+        return media?.Statistics.DecodedVideo ?? 0;
     }
 
     private void OnEndReached(object? sender, EventArgs e)
     {
-        if (ReconnectLive())
-            return;
+        if (_watch.IsLive)
+            return; // WatchLive connects again
         if (_loop && IsRunning && !string.IsNullOrWhiteSpace(_mediaUrl))
             // Restart playback
             Task.Run(() =>
@@ -1163,11 +1203,11 @@ public sealed class VLCMediaPlayerExtension : ICanvasExtension, IDisposable, ICa
     }
 
     /// <summary>Fire-and-forget entry for setters: failures are logged, never thrown into the thread pool.</summary>
-    private void LoadAndPlayMedia(string url) => _ = LoadAndPlayMediaAsync(url).ContinueWith(
+    private void LoadAndPlayMedia(string url, bool again = false) => _ = LoadAndPlayMediaAsync(url, again).ContinueWith(
         t => Console.WriteLine($"[VLC] load failed: {t.Exception?.GetBaseException().Message}"),
         TaskContinuationOptions.OnlyOnFaulted);
 
-    private async Task LoadAndPlayMediaAsync(string url)
+    private async Task LoadAndPlayMediaAsync(string url, bool again)
     {
         if (string.IsNullOrWhiteSpace(url))
             return;
@@ -1193,7 +1233,9 @@ public sealed class VLCMediaPlayerExtension : ICanvasExtension, IDisposable, ICa
 
             try
             {
-                Console.WriteLine($"[VLC] LoadAndPlayMedia called with: {url}");
+                Console.WriteLine($"[VLC] LoadAndPlayMedia called with: {HidePassword(url)}");
+                if (!again)
+                    _watch.Begin(IsLiveSource(url, null), Now);
 
                 // Check if this is a YouTube URL and resolve it
                 var mediaUrl = url;
@@ -1246,7 +1288,7 @@ public sealed class VLCMediaPlayerExtension : ICanvasExtension, IDisposable, ICa
                 {
                     // This LibVLC has no RTSP client (Debian and Ubuntu build VLC without live555;
                     // the "satip" module then fails with "Failed to setup RTSP session").
-                    try { _mediaPlayer.Stop(); } catch { /* nothing playing */ }
+                    try { StopPlayer(); } catch { /* nothing playing */ }
                     StopRelay();
                     var relay = StartRelay(mediaUrl);
                     if (relay == null)
@@ -1258,7 +1300,7 @@ public sealed class VLCMediaPlayerExtension : ICanvasExtension, IDisposable, ICa
                 {
                     if (_relay != null)
                     {
-                        try { _mediaPlayer.Stop(); } catch { /* nothing playing */ }
+                        try { StopPlayer(); } catch { /* nothing playing */ }
                         StopRelay();
                     }
                     media = new Media(_libVLC, mediaUrl, fromType);
@@ -1630,11 +1672,11 @@ public sealed class VLCMediaPlayerExtension : ICanvasExtension, IDisposable, ICa
         if (string.IsNullOrWhiteSpace(path))
             return path;
 
-        Console.WriteLine($"[VLC] ConvertToSmbUrl input: '{path}'");
+        Console.WriteLine($"[VLC] ConvertToSmbUrl input: '{HidePassword(path)}'");
 
         // Remove surrounding quotes if present (from JSON/API input)
         path = path.Trim('"', '\'');
-        Console.WriteLine($"[VLC] After quote trimming: '{path}'");
+        Console.WriteLine($"[VLC] After quote trimming: '{HidePassword(path)}'");
 
         // If already a proper URL scheme, return as-is
         if (path.Contains("://"))
@@ -1753,6 +1795,14 @@ public sealed class VLCMediaPlayerExtension : ICanvasExtension, IDisposable, ICa
         }
     }
 
+    /// <summary>FFmpeg goes first: LibVLC waits for the read it is in, and a dead camera never ends that one.</summary>
+    private void StopPlayer()
+    {
+        try { _relay?.Kill(true); }
+        catch { /* gone already */ }
+        _mediaPlayer?.Stop();
+    }
+
     private void StopRelay()
     {
         var proc = _relay;
@@ -1772,38 +1822,13 @@ public sealed class VLCMediaPlayerExtension : ICanvasExtension, IDisposable, ICa
         input?.Dispose();
     }
 
-    /// <summary>
-    ///     Hides password in URL for logging purposes
-    /// </summary>
-    private string HidePassword(string url)
+    /// <summary>An address for the log: without the password, be it before the host or in the query.</summary>
+    internal static string HidePassword(string url)
     {
-        if (string.IsNullOrWhiteSpace(url) || !url.Contains("@"))
+        if (string.IsNullOrWhiteSpace(url))
             return url;
-
-        try
-        {
-            var uri = new Uri(url);
-            if (!string.IsNullOrEmpty(uri.UserInfo))
-            {
-                var userInfo = uri.UserInfo;
-                var parts = userInfo.Split(':');
-                if (parts.Length >= 2)
-                {
-                    var maskedUserInfo = $"{parts[0]}:***";
-                    return url.Replace(userInfo, maskedUserInfo);
-                }
-            }
-        }
-        catch
-        {
-            // If URL parsing fails, just mask everything after :// and before @
-            var atIndex = url.IndexOf('@');
-            var schemeIndex = url.IndexOf("://");
-            if (atIndex > schemeIndex && schemeIndex >= 0)
-                return url.Substring(0, schemeIndex + 3) + "***@" + url.Substring(atIndex + 1);
-        }
-
-        return url;
+        url = Regex.Replace(url, @"(://[^/?#:@]*):[^/?#]*@", "$1:***@");
+        return Regex.Replace(url, @"([?&](?:password|passwd|pass|pwd|token|key)=)[^&#]*", "$1***", RegexOptions.IgnoreCase);
     }
 
     private IntPtr LockVideo(IntPtr opaque, IntPtr planes)
