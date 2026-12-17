@@ -565,6 +565,7 @@ public class CanvasManager : IDisposable
         _displayRefresh = Task.Factory.StartNew(() =>
         {
             Console.WriteLine("Display refreshing started with copy-on-render and filter support");
+            Thread.CurrentThread.Name ??= "cm-render";
 
             var stopwatch = Stopwatch.StartNew();
             var ticksPerMicro = Stopwatch.Frequency / 1_000_000.0;
@@ -602,8 +603,16 @@ public class CanvasManager : IDisposable
                     continue;
                 }
 
-                // Coarse-sleep until ~1.5 ms before the deadline, then spin the remainder so the
-                // frame lands on time even though Thread.Sleep only has ~1 ms (Linux) granularity.
+                // Linux: sleep to the deadline itself (clock_nanosleep, 1 us timer slack), no spin.
+                if (PreciseSleep.Available)
+                {
+                    while (stopwatch.ElapsedTicks < nextFrameTicks && !ct.IsCancellationRequested && !_stopped)
+                        PreciseSleep.Until(stopwatch, nextFrameTicks);
+                    continue;
+                }
+
+                // Elsewhere: coarse-sleep until ~1.5 ms before the deadline, then spin the remainder so
+                // the frame lands on time even though Thread.Sleep only has ~1 ms granularity.
                 var spinGuardTicks = (long)(1500 * ticksPerMicro);
                 var sleepUntil = nextFrameTicks - spinGuardTicks;
                 while (stopwatch.ElapsedTicks < sleepUntil && !ct.IsCancellationRequested && !_stopped)
