@@ -565,7 +565,8 @@ public class CanvasManager : IDisposable
         _displayRefresh = Task.Factory.StartNew(() =>
         {
             Console.WriteLine("Display refreshing started with copy-on-render and filter support");
-            Thread.CurrentThread.Name ??= "cm-render";
+            try { Thread.CurrentThread.Name = "cm-render"; }   // the pool named it ".NET Long Running Task"
+            catch (InvalidOperationException) { }
 
             var stopwatch = Stopwatch.StartNew();
             var ticksPerMicro = Stopwatch.Frequency / 1_000_000.0;
