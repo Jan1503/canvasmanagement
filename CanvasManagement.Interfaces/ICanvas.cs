@@ -18,6 +18,12 @@ public interface ICanvas
     bool IsHidden { get; }
 
     /// <summary>
+    ///     Whether any of this canvas can be seen on the wall: not hidden, not faded out and not completely covered
+    ///     by opaque canvases above it. Nothing needs to be drawn while it is false.
+    /// </summary>
+    bool IsSeen => !IsHidden;
+
+    /// <summary>
     ///     Gets or sets the brightness level for this canvas (0.0 = black, 1.0 = full brightness)
     ///     This is applied to this canvas only, independent of global CanvasManager brightness
     /// </summary>

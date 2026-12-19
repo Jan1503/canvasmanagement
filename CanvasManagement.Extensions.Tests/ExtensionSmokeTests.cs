@@ -41,6 +41,48 @@ public class ExtensionSmokeTests
     public static IEnumerable<object[]> Cases() =>
         Types.Value.SelectMany(t => new[] { new object[] { t.FullName!, 256, 128 }, new object[] { t.FullName!, 384, 192 } });
 
+    public static IEnumerable<object[]> Drawing() =>
+        Types.Value.Where(t => !NeedsInput.Contains(t.Name)).Select(t => new object[] { t.FullName! });
+
+    /// <summary>
+    ///     On a hidden canvas an extension draws once and then rests, unless its picture makes a sound or it is so
+    ///     slow that it does not matter; shown again, it goes on.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Drawing))]
+    public void Rests_while_hidden(string typeName)
+    {
+        var type = Types.Value.Single(t => t.FullName == typeName);
+        using var mgr = new CanvasManager(128, 64);
+        mgr.UseExtensionAudio(new ExtensionVoiceMixer());
+        var canvas = mgr.GetCanvas(0, "hidden");
+        canvas.Hide();
+        var ext = Activator.CreateInstance(type, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+            null, new object[] { canvas }, null)!;
+        var start = type.GetMethod("Start", Type.EmptyTypes)!;
+        var stop = type.GetMethod("Stop", Type.EmptyTypes)!;
+        long Frames() => canvas.Stats.Snapshot().Frames;
+        start.Invoke(ext, null);
+        try
+        {
+            Assert.True(SpinWait.SpinUntil(() => Frames() > 0, 30000), "no first frame");
+            Thread.Sleep(150);
+            var before = Frames();
+            Thread.Sleep(700);
+            var hidden = Frames() - before;
+            var audible = ext is ICanvasAudioSource { IsAudible: true } && type.Name != "AquariumExtension";
+            if (!audible) Assert.True(hidden <= 2, $"{hidden} frames in 0.7 s while hidden");
+            before = Frames();
+            canvas.Show();
+            Assert.True(SpinWait.SpinUntil(() => Frames() > before, 5000), "did not go on");
+        }
+        finally
+        {
+            stop.Invoke(ext, null);
+            (ext as IDisposable)?.Dispose();
+        }
+    }
+
     [Theory]
     [MemberData(nameof(Cases))]
     public void Starts_renders_and_stops(string typeName, int width, int height)

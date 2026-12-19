@@ -95,7 +95,7 @@ public class NewsTickerExtension : ICanvasExtension, IDisposable
             {
                 OnTick();
                 return Task.CompletedTask;
-            }, _canvas.Stats);
+            }, _canvas.Stats) { Rests = () => !_canvas.IsSeen };
             _loop.Start();
             IsRunning = true;
         }

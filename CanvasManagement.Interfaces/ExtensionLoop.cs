@@ -9,6 +9,7 @@ public sealed class ExtensionLoop : IDisposable
     private readonly Func<CancellationToken, Task> _tick;
     private readonly Func<double> _intervalMs;
     private readonly FrameStats? _stats;
+    private const double RestCheckMs = 50;
     private CancellationTokenSource? _cts;
     private Task? _task;
 
@@ -31,6 +32,15 @@ public sealed class ExtensionLoop : IDisposable
         _tick = tick ?? throw new ArgumentNullException(nameof(tick));
         _stats = stats;
     }
+
+    /// <summary>
+    ///     Optional, set before <see cref="Start"/>: while this returns true the loop does not tick (except for the
+    ///     very first tick) and only looks about 20 times a second whether it may go on.
+    /// </summary>
+    public Func<bool>? Rests { get; init; }
+
+    /// <summary>Called once when a rest begins, e.g. to stop sounds that would go on by themselves.</summary>
+    public Action? OnRest { get; init; }
 
     public bool IsRunning => _task is { IsCompleted: false };
 
@@ -57,8 +67,24 @@ public sealed class ExtensionLoop : IDisposable
     {
         // Fixed schedule on the stopwatch: a slow tick does not push every later frame back.
         var next = (double)System.Diagnostics.Stopwatch.GetTimestamp();
-        while (!ct.IsCancellationRequested)
+        var resting = false;
+        for (var first = true; !ct.IsCancellationRequested; first = false)
         {
+            if (!first && RestsNow())
+            {
+                if (!resting)
+                {
+                    resting = true;
+                    try { OnRest?.Invoke(); }
+                    catch (Exception ex) { Console.WriteLine($"[LOOP] {ex.Message}"); }
+                }
+                try { await Task.Delay(TimeSpan.FromMilliseconds(RestCheckMs), ct).ConfigureAwait(false); }
+                catch (OperationCanceledException) { break; }
+                next = System.Diagnostics.Stopwatch.GetTimestamp();
+                continue;
+            }
+            resting = false;
+
             var start = System.Diagnostics.Stopwatch.GetTimestamp();
             try
             {
@@ -88,6 +114,12 @@ public sealed class ExtensionLoop : IDisposable
                 catch (OperationCanceledException) { break; }
             }
         }
+    }
+
+    private bool RestsNow()
+    {
+        try { return Rests?.Invoke() == true; }
+        catch { return false; }
     }
 
     public void Dispose() => Stop();

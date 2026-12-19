@@ -45,11 +45,14 @@ public abstract class FrameExtension : ICanvasExtension, IDisposable
     protected SKBitmap? BackBuffer => _backBuffer;
 
     /// <summary>
-    ///     True for a picture that only has to move while somebody sees it: after its first frame it is not drawn
-    ///     while the canvas is hidden, and goes on within one frame when the canvas is shown. Games and anything
-    ///     else with a life of its own keep the default.
+    ///     Whether drawing rests while nobody can see the canvas (<see cref="ICanvas.IsSeen"/>); it goes on within
+    ///     50 ms. By default everything rests except slow pictures (two frames a second or fewer: they cost
+    ///     nothing, and their data stays fresh) and those whose picture makes the sound you hear.
     /// </summary>
-    protected virtual bool PausesWhileHidden => false;
+    protected virtual bool RestsUnseen => FrameIntervalMs < 500 && this is not ICanvasAudioSource { IsAudible: true };
+
+    /// <summary>A rest begins: stop what would go on by itself, such as looping sounds.</summary>
+    protected virtual void OnRest() { }
 
     /// <summary>Seconds since <see cref="Start"/>.</summary>
     protected double Time => _clock.Elapsed.TotalSeconds;
@@ -82,7 +85,11 @@ public abstract class FrameExtension : ICanvasExtension, IDisposable
             _clock.Restart();
             _lastFrame = 0;
             OnStart();
-            _loop = new ExtensionLoop(() => FrameIntervalMs, Tick, Canvas.Stats);
+            _loop = new ExtensionLoop(() => FrameIntervalMs, Tick, Canvas.Stats)
+            {
+                Rests = () => !Canvas.IsSeen && RestsUnseen,
+                OnRest = () => { lock (Sync) { if (IsRunning) OnRest(); } }
+            };
             _loop.Start();
         }
     }
@@ -127,10 +134,6 @@ public abstract class FrameExtension : ICanvasExtension, IDisposable
                 _backBuffer = new SKBitmap(w, h);
                 _backCanvas = new SKCanvas(_backBuffer);
                 OnResize(w, h);
-            }
-            else if (PausesWhileHidden && Canvas.IsHidden)
-            {
-                return Task.CompletedTask;
             }
 
             var now = _clock.Elapsed.TotalSeconds;

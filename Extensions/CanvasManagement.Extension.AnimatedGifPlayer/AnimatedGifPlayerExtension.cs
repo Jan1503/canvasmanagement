@@ -620,6 +620,7 @@ public class AnimatedGifPlayerExtension : ICanvasExtension, IDisposable
             if (ct.IsCancellationRequested) return;
 
             await WaitIfPausedAsync(ct);
+            while (i > 0 && !_parentCanvas.IsSeen) await Task.Delay(50, ct);
 
             var frame = frames[i];
             CurrentFrame = i;

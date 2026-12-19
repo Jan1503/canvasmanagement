@@ -90,7 +90,11 @@ public sealed class TurboKartExtension : ICanvasExtension, IDisposable
             _audio = new KartAudio(_canvas);
             _watch.Restart();
             _lastTime = 0;
-            _loop = new ExtensionLoop(FrameRate, Tick, _canvas.Stats);
+            _loop = new ExtensionLoop(FrameRate, Tick, _canvas.Stats)
+            {
+                Rests = () => !_canvas.IsSeen,
+                OnRest = () => _audio?.Silence()
+            };
             _loop.Start();
         }
     }

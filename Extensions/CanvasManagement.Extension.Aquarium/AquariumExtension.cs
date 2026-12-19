@@ -59,7 +59,8 @@ public sealed partial class AquariumExtension : FrameExtension, ICanvasAudioSour
 
     protected override double FrameIntervalMs => 33;
 
-    protected override bool PausesWhileHidden => true;
+    /// <summary>Music and water go on without the picture.</summary>
+    protected override bool RestsUnseen => true;
 
     #region Parameters
 

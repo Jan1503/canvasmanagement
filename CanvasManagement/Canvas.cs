@@ -272,6 +272,13 @@ public class Canvas : ICanvas, IDisposable
 
     public bool IsHidden { get; private set; }
 
+    /// <summary>Set by the compositor: opaque canvases above hide all of this one.</summary>
+    internal bool Covered { get => Volatile.Read(ref _covered); set => Volatile.Write(ref _covered, value); }
+
+    private bool _covered;
+
+    public bool IsSeen => !IsHidden && !Covered && Opacity > 0;
+
     public void Clear()
     {
         lock (_drawLock)

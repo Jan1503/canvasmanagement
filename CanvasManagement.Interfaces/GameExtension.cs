@@ -42,6 +42,11 @@ public abstract class GameExtension : FrameExtension
         set => Audio.MusicVolume = Math.Clamp(value, 0, 100) / 100f;
     }
 
+    /// <summary>A game nobody can see waits, however slow its frames are.</summary>
+    protected override bool RestsUnseen => true;
+
+    protected override void OnRest() => Audio.Stop();
+
     /// <summary>Stops effects and music. Call <c>base.OnStop()</c> when overriding.</summary>
     protected override void OnStop() => Audio.Stop();
 }

@@ -97,7 +97,7 @@ public sealed class MyThingExtension : FrameExtension
 }
 ```
 
-- Override `PausesWhileHidden => true` when the picture only matters while somebody sees it (the Aquarium does). It then costs nothing on a hidden canvas and goes on when the canvas is shown. Leave it off for games and anything that must keep running.
+- Drawing rests while nobody can see the canvas (`ICanvas.IsSeen`: hidden, faded out, or completely covered by opaque canvases) and goes on within 50 ms. Pictures with two frames a second or fewer keep running, and so do those whose picture makes an audible sound. Override `RestsUnseen` to decide otherwise, and `OnRest` to stop looping sounds. Extensions with their own `ExtensionLoop` set `Rests`.
 - `Render`, `OnStart`, `OnStop` and `OnResize` all run under the `Sync` lock. Methods called from outside (key input, `[ExtensionMethod]`s) take `lock (Sync)` before they change state.
 - An exception in `Render` skips that frame and is logged as `[Name] Render error: …` (at most every 10 s); the loop keeps going.
 - `BackBuffer` gives direct pixel access during `Render` (e.g. a cellular automaton writing a pixel span).

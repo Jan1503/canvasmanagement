@@ -28,6 +28,7 @@ public class CanvasManager : IDisposable
     // Rebuilt only when the canvas set or z-order changes (tracked via _canvasesDirty).
     private readonly List<Canvas> _renderSnapshot = new();
     private readonly List<Canvas> _visibleSnapshot = new();
+    private readonly List<SKRectI> _opaqueAbove = new(), _open = new();
     private bool _canvasesDirty = true;
 
     // PERFORMANCE: 256-entry lookup table for global brightness (rebuilt only when brightness changes).
@@ -643,20 +644,29 @@ public class CanvasManager : IDisposable
             _canvasesDirty = false;
         }
 
-        // PERFORMANCE: Copy all canvases (background -> foreground)
-        for (var i = 0; i < _renderSnapshot.Count; i++)
-            _renderSnapshot[i].CopyBackgroundToForeground();
-
-        // Build the visible list into a reused buffer (no per-frame allocation); each visible canvas
-        // runs its own effect chain on its finished frame before it is layered.
+        // Build the visible list into a reused buffer (no per-frame allocation), from the top down: what opaque
+        // canvases above cover completely is left out. Each visible canvas is copied (background ->
+        // foreground) and runs its own effect chain on the copy before it is layered.
         _visibleSnapshot.Clear();
-        for (var i = 0; i < _renderSnapshot.Count; i++)
+        _opaqueAbove.Clear();
+        for (var i = _renderSnapshot.Count - 1; i >= 0; i--)
         {
             var canvas = _renderSnapshot[i];
-            if (canvas.IsHidden) continue;
+            if (canvas.IsHidden)
+            {
+                canvas.Covered = false;
+                continue;
+            }
+            var area = SKRectI.Create(canvas.XPos, canvas.YPos, canvas.Width, canvas.Height);
+            canvas.Covered = IsCovered(area);
+            if (canvas.Covered) continue;
+            canvas.CopyBackgroundToForeground();
             canvas.ApplyFilters();
             _visibleSnapshot.Add(canvas);
+            // Pixel alpha counts only with a transparent background; everything else is layered opaque.
+            if (!canvas.TransparentBackground && canvas.Opacity >= 0.999f) _opaqueAbove.Add(area);
         }
+        _visibleSnapshot.Reverse();
 
         if (_visibleSnapshot.Count != 0)
         {
@@ -747,6 +757,28 @@ public class CanvasManager : IDisposable
 
         // Apply global brightness adjustment
         if (_brightness < 1.0f) ApplyBrightness(_mainCanvasBitmap, _brightness);
+    }
+
+    /// <summary>Whether the opaque canvases above leave nothing of this area on the wall, alone or together.</summary>
+    private bool IsCovered(SKRectI area)
+    {
+        _open.Clear();
+        area = SKRectI.Intersect(area, SKRectI.Create(_mainCanvasBitmap.Width, _mainCanvasBitmap.Height));
+        if (!area.IsEmpty) _open.Add(area);
+        foreach (var top in _opaqueAbove)
+            for (var i = _open.Count - 1; i >= 0; i--)
+            {
+                var rest = _open[i];
+                var cut = SKRectI.Intersect(rest, top);
+                if (cut.IsEmpty) continue;
+                _open.RemoveAt(i);
+                // What is left of it: above, below, left and right of the cut.
+                if (cut.Top > rest.Top) _open.Add(new SKRectI(rest.Left, rest.Top, rest.Right, cut.Top));
+                if (cut.Bottom < rest.Bottom) _open.Add(new SKRectI(rest.Left, cut.Bottom, rest.Right, rest.Bottom));
+                if (cut.Left > rest.Left) _open.Add(new SKRectI(rest.Left, cut.Top, cut.Left, cut.Bottom));
+                if (cut.Right < rest.Right) _open.Add(new SKRectI(cut.Right, cut.Top, rest.Right, cut.Bottom));
+            }
+        return _open.Count == 0;
     }
 
     /// <summary>The composite bitmap (what the outputs get). For tests.</summary>

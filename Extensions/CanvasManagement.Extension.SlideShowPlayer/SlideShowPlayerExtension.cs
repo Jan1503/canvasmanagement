@@ -391,8 +391,9 @@ public class SlideShowPlayerExtension : ICanvasExtension, IDisposable
             {
                 if (ct.IsCancellationRequested) break;
 
-                // Check for pause state before processing
+                // Check for pause state before processing; no need to change the picture while nobody sees it
                 await WaitIfPausedAsync(ct);
+                while (!firstRun && !_parentCanvas.IsSeen) await Task.Delay(50, ct);
 
                 // Verify file still exists before trying to load
                 if (!File.Exists(bitmapPath))
