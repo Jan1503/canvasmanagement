@@ -5,10 +5,10 @@ namespace CanvasManagement.Extension.Aquarium;
 /// <summary>Draws skins on bent meshes, tinted. The arrays are reused; only Skia's own copy is made per mesh.</summary>
 internal sealed class Painter
 {
-    public const int Columns = 18;
     private const int WingX = 10, WingY = 13;
 
-    private readonly Mesh _strip = new(Columns, 2);
+    // A fish of the school is a dozen pixels long and needs fewer pieces to bend than a shark.
+    private readonly Mesh _strip = new(18, 2), _small = new(8, 2);
     private readonly Mesh _wing = new(WingX, WingY);
     private readonly Mesh _sway = new(2, 8);
     private readonly Mesh _quad = new(2, 2);
@@ -45,9 +45,9 @@ internal sealed class Painter
         }
     }
 
-    private void Submit(Mesh m, SKPaint paint)
+    private void Submit(Mesh m, SKPaint paint, bool tinted = true)
     {
-        using var v = SKVertices.CreateCopy(SKVertexMode.Triangles, m.At, m.Tex, m.Color, m.Index);
+        using var v = SKVertices.CreateCopy(SKVertexMode.Triangles, m.At, m.Tex, tinted ? m.Color : null, m.Index);
         Canvas.DrawVertices(v, SKBlendMode.Modulate, paint);
     }
 
@@ -67,14 +67,15 @@ internal sealed class Painter
         var sin = MathF.Sin(yaw);
         var cp = MathF.Cos(pitch);
         var sp = MathF.Sin(pitch) * MathF.Sign(cos);
-        var m = _strip;
+        var m = length < 24 ? _small : _strip;
+        var columns = m.W;
         const float pivot = 0.38f;
-        var du = skin.Width / (Columns - 1);
+        var du = skin.Width / (columns - 1);
         // First the bent spine, then shifted so the pivot stays where the fish is.
-        Span<float> along = stackalloc float[Columns];
-        Span<float> side = stackalloc float[Columns];
+        Span<float> along = stackalloc float[columns];
+        Span<float> side = stackalloc float[columns];
         float run = 0, at = 0, pivotRun = 0, last = 0;
-        for (var i = 0; i < Columns; i++)
+        for (var i = 0; i < columns; i++)
         {
             var u = skin.Left + i * du;
             var c = MathF.Max(0, u);
@@ -90,7 +91,7 @@ internal sealed class Painter
             if (u <= pivot) { pivotRun = run; at = u; }
         }
         pivotRun += pivot - at;
-        for (var i = 0; i < Columns; i++)
+        for (var i = 0; i < columns; i++)
         {
             var a = pivotRun - along[i];
             var dx = (a * cos - side[i] * sin) * length;
@@ -98,11 +99,11 @@ internal sealed class Painter
             var near = 1 + depth * 0.22f;
             var slope = i == 0 ? 0 : (side[i] - side[i - 1]) / du;
             var color = Shade(tint, 0.97f + 0.3f * Math.Clamp(slope * MathF.Sign(cos), -0.6f, 0.6f) - 0.18f * MathF.Abs(sin));
-            var tx = (i + 0f) / (Columns - 1) * image.Width;
+            var tx = (i + 0f) / (columns - 1) * image.Width;
             for (var j = 0; j < 2; j++)
             {
                 var dy = (j == 0 ? skin.Top : skin.Bottom) * length * near;
-                var k = j * Columns + i;
+                var k = j * columns + i;
                 m.At[k] = new SKPoint(x + dx * cp - dy * sp, y + dx * sp + dy * cp);
                 m.Tex[k] = new SKPoint(tx, j == 0 ? 0 : image.Height);
                 m.Color[k] = color;
@@ -173,6 +174,6 @@ internal sealed class Painter
             m.Tex[k] = new SKPoint(i * image.Width, j * image.Height);
             m.Color[k] = tint;
         }
-        Submit(m, paint);
+        Submit(m, paint, tint != SKColors.White);
     }
 }

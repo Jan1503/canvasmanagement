@@ -1,4 +1,5 @@
 using CanvasManagement.Interfaces;
+using System.Numerics;
 using SkiaSharp;
 
 namespace CanvasManagement.Extension.Aquarium;
@@ -7,30 +8,17 @@ public sealed partial class AquariumExtension
 {
     private const int CausticW = 96, CausticH = 22, SurfaceH = 8;
     private static readonly SKSamplingOptions Soft = new(SKFilterMode.Linear);
-    private static readonly ushort[] RayIndex = { 0, 1, 3, 1, 4, 3, 1, 2, 4, 2, 5, 4, 3, 4, 6, 4, 7, 6, 4, 5, 7, 5, 8, 7, 6, 7, 9, 7, 10, 9, 7, 8, 10, 8, 11, 10 };
 
     private readonly SKPaint _fill = new() { Style = SKPaintStyle.Fill, IsAntialias = true };
     private readonly SKPaint _line = new() { Style = SKPaintStyle.Stroke, IsAntialias = true, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round };
     private readonly SKPaint _add = new() { BlendMode = SKBlendMode.Plus, IsAntialias = true };
-    private readonly SKPaint _multiply = new() { BlendMode = SKBlendMode.Multiply };
-    private readonly SKPaint _rays = new() { BlendMode = SKBlendMode.Plus, Color = SKColors.White };
     private readonly SKPaint _tinted = new() { BlendMode = SKBlendMode.Plus };
-    private readonly SKPaint _fluorescent = new()
-    {
-        BlendMode = SKBlendMode.Plus,
-        ColorFilter = SKColorFilter.CreateColorMatrix(new[]
-        {
-            0.9f, -0.3f, -0.1f, 0, -0.1f,
-            -0.3f, 0.8f, -0.1f, 0, -0.1f,
-            0.1f, 0, 0.9f, 0, -0.05f,
-            0, 0, 0, 1f, 0
-        })
-    };
+    private readonly SKPaint _glowing = new() { BlendMode = SKBlendMode.Plus };
+    private readonly Pixels _pixels = new();
+    private readonly Pixels.Ray[] _shafts = new Pixels.Ray[8];
     private readonly SKPath _path = new(), _path2 = new();
     private readonly SKBitmap _caustic = new(new SKImageInfo(CausticW, CausticH, SKColorType.Bgra8888, SKAlphaType.Premul));
     private readonly SKBitmap _surface = new(new SKImageInfo(CausticW, SurfaceH, SKColorType.Bgra8888, SKAlphaType.Premul));
-    private readonly SKPoint[] _rayAt = new SKPoint[12];
-    private readonly SKColor[] _rayColor = new SKColor[12];
     private readonly Dictionary<uint, SKColorFilter> _filters = new();
     private SKImage? _glow, _bubble;
     private int _frame;
@@ -92,7 +80,7 @@ public sealed partial class AquariumExtension
         foreach (var p in _plants) if (p.Y < h * 0.82f) PaintPlant(c, p);
         foreach (var f in _reef.Fans)
             _painter.Sway(f.Skin, f.X, f.Y, f.Size, 0.1f * MathF.Sin(_t * 0.9f + f.Phase) + 0.03f * MathF.Sin(_t * 2.1f + f.Phase), Tint(0.25f));
-        c.DrawImage(_reef.Middle, 0, 0);
+        _reef.Middle.Draw(c);
         if (ShowLightRays)
             using (var img = SKImage.FromBitmap(_caustic))
             {
@@ -125,14 +113,15 @@ public sealed partial class AquariumExtension
         }
         for (; k < _order.Count; k++) PaintAnimal(c, _order[k].Kind, _order[k].Index);
         PaintBubbles(c);
-        c.DrawImage(_reef.Front, 0, 0);
+        _reef.Front.Draw(c);
         PaintDust(c, w, h);
 
         if (night > 0.01f || evening > 0.01f)
         {
             float Grade(float eve, float dark) => (1 + (eve - 1) * evening) * (1 + (dark - 1) * night);
-            _multiply.Color = new SKColor((byte)(255 * Grade(0.98f, 0.17f)), (byte)(255 * Grade(0.72f, 0.31f)), (byte)(255 * Grade(0.66f, 0.58f)));
-            c.DrawRect(0, 0, w, h, _multiply);
+            var dusk = new SKColor((byte)(255 * Grade(0.98f, 0.17f)), (byte)(255 * Grade(0.72f, 0.31f)), (byte)(255 * Grade(0.66f, 0.58f)));
+            c.Flush();
+            _pixels.Multiply(BackBuffer!, dusk);
         }
         if (night > 0.02f) PaintNight(c, w, h, night);
     }
@@ -531,9 +520,8 @@ public sealed partial class AquariumExtension
     /// <summary>At night the corals fluoresce, the jellyfish are lamps and the plankton sparkles.</summary>
     private void PaintNight(SKCanvas c, int w, int h, float night)
     {
-        _fluorescent.Color = SKColors.White.WithAlpha((byte)(64 * night * (0.85f + 0.15f * MathF.Sin(_t * 0.5f))));
-        c.DrawImage(_reef!.Middle, 0, 0, _fluorescent);
-        c.DrawImage(_reef.Front, 0, 0, _fluorescent);
+        _glowing.Color = SKColors.White.WithAlpha((byte)(64 * night * (0.85f + 0.15f * MathF.Sin(_t * 0.5f))));
+        _reef!.Glowing.Draw(c, _glowing);
         foreach (var (x, y, size) in _reef.Anemones) Shine(c, x, y - size * 0.7f, size * 1.9f, new SKColor(0x60, 0xFF, 0xD8), 0.28f * night);
         foreach (var j in _jellies)
         {
@@ -569,21 +557,10 @@ public sealed partial class AquariumExtension
             var top = w * 0.42f + MathF.Tan(a) * h * 0.45f;
             var bottom = w * 0.42f + MathF.Tan(a) * h * 1.45f;
             var half = w * (0.012f + 0.013f * (i * 5 % 4));
-            for (var row = 0; row < 4; row++)
-            {
-                var t = row / 3f;
-                var x = top + (bottom - top) * t;
-                var wide = half * (0.7f + 1.5f * t);
-                var alpha = power * row switch { 0 => 0.85f, 1 => 0.75f, 2 => 0.34f, _ => 0 };
-                for (var k = 0; k < 3; k++)
-                {
-                    _rayAt[row * 3 + k] = new SKPoint(x + (k - 1) * wide, h * 0.93f * t);
-                    _rayColor[row * 3 + k] = new SKColor((byte)(tint.X * 255), (byte)(tint.Y * 255), (byte)(tint.Z * 255), (byte)(k == 1 ? alpha * 255 : 0));
-                }
-            }
-            using var v = SKVertices.CreateCopy(SKVertexMode.Triangles, _rayAt, null, _rayColor, RayIndex);
-            c.DrawVertices(v, SKBlendMode.Modulate, _rays);
+            _shafts[i] = new Pixels.Ray { Top = top, Bottom = bottom, Half = half, Power = power };
         }
+        c.Flush();
+        _pixels.Add(BackBuffer!, _shafts, h * 0.93f, tint);
     }
 
     /// <summary>The net of light that waves throw on the sand, made small and then stretched over it.</summary>

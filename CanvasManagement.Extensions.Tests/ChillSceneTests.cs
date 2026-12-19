@@ -74,6 +74,28 @@ public class ChillSceneTests
     }
 
     [Fact]
+    public void A_hidden_reef_rests_and_goes_on_when_shown()
+    {
+        using var mgr = new CanvasManager(64, 32);
+        var canvas = mgr.GetCanvas(0, "chill");
+        canvas.Hide();
+        using var reef = new AquariumExtension(canvas);
+        var frames = 0;
+        reef.Now = () =>   // asked once per drawn frame
+        {
+            Interlocked.Increment(ref frames);
+            return At(12);
+        };
+        reef.Start();
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref frames) > 0, 30000), "no first frame");
+        Thread.Sleep(400);
+        Assert.Equal(1, Volatile.Read(ref frames));
+        canvas.Show();
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref frames) > 3, 5000), "still resting");
+        reef.Stop();
+    }
+
+    [Fact]
     public void An_empty_reef_is_allowed()
     {
         var reef = Run(128, 64, c => new AquariumExtension(c)

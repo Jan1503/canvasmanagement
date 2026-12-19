@@ -59,6 +59,8 @@ public sealed partial class AquariumExtension : FrameExtension, ICanvasAudioSour
 
     protected override double FrameIntervalMs => 33;
 
+    protected override bool PausesWhileHidden => true;
+
     #region Parameters
 
     [ExtensionParameter("Fish Count", "Number of reef fish", DefaultValue = 8, MinValue = 0, MaxValue = 30)]

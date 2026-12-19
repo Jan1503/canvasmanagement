@@ -28,7 +28,7 @@ internal sealed class Skin : IDisposable
             _levels.Add((image, new SKPaint
             {
                 IsAntialias = true,
-                Shader = image.ToShader(SKShaderTileMode.Decal, SKShaderTileMode.Decal, new SKSamplingOptions(SKFilterMode.Linear))
+                Shader = image.ToShader(SKShaderTileMode.Clamp, SKShaderTileMode.Clamp, new SKSamplingOptions(SKFilterMode.Linear))
             }));
             var w = (int)(image.Width / 1.3f);
             if (w < smallest) break;

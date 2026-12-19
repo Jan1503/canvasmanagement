@@ -44,6 +44,13 @@ public abstract class FrameExtension : ICanvasExtension, IDisposable
     /// </summary>
     protected SKBitmap? BackBuffer => _backBuffer;
 
+    /// <summary>
+    ///     True for a picture that only has to move while somebody sees it: after its first frame it is not drawn
+    ///     while the canvas is hidden, and goes on within one frame when the canvas is shown. Games and anything
+    ///     else with a life of its own keep the default.
+    /// </summary>
+    protected virtual bool PausesWhileHidden => false;
+
     /// <summary>Seconds since <see cref="Start"/>.</summary>
     protected double Time => _clock.Elapsed.TotalSeconds;
 
@@ -120,6 +127,10 @@ public abstract class FrameExtension : ICanvasExtension, IDisposable
                 _backBuffer = new SKBitmap(w, h);
                 _backCanvas = new SKCanvas(_backBuffer);
                 OnResize(w, h);
+            }
+            else if (PausesWhileHidden && Canvas.IsHidden)
+            {
+                return Task.CompletedTask;
             }
 
             var now = _clock.Elapsed.TotalSeconds;

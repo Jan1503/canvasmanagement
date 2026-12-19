@@ -97,6 +97,7 @@ public sealed class MyThingExtension : FrameExtension
 }
 ```
 
+- Override `PausesWhileHidden => true` when the picture only matters while somebody sees it (the Aquarium does). It then costs nothing on a hidden canvas and goes on when the canvas is shown. Leave it off for games and anything that must keep running.
 - `Render`, `OnStart`, `OnStop` and `OnResize` all run under the `Sync` lock. Methods called from outside (key input, `[ExtensionMethod]`s) take `lock (Sync)` before they change state.
 - An exception in `Render` skips that frame and is logged as `[Name] Render error: …` (at most every 10 s); the loop keeps going.
 - `BackBuffer` gives direct pixel access during `Render` (e.g. a cellular automaton writing a pixel span).

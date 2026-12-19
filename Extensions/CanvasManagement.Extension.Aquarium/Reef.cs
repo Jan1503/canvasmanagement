@@ -21,11 +21,22 @@ internal sealed class Reef : IDisposable
 
     public SKImage Water { get; }
 
+    /// <summary>A picture without its empty margins, and where it belongs.</summary>
+    internal sealed record Layer(SKImage Image, int X, int Y) : IDisposable
+    {
+        public void Draw(SKCanvas c, SKPaint? paint = null) => c.DrawImage(Image, X, Y, paint);
+
+        public void Dispose() => Image.Dispose();
+    }
+
     /// <summary>Rocks and corals, behind the fish.</summary>
-    public SKImage Middle { get; }
+    public Layer Middle { get; }
 
     /// <summary>The corners in front of everything.</summary>
-    public SKImage Front { get; }
+    public Layer Front { get; }
+
+    /// <summary>How rocks, corals and corners fluoresce at night. Filtered once, not in every frame.</summary>
+    public Layer Glowing { get; }
 
     public List<Swaying> Fans { get; } = new();
 
@@ -46,7 +57,7 @@ internal sealed class Reef : IDisposable
         _random = random;
         Horizon = height * 0.775f;
         Water = PaintWater(water, ownWater);
-        (Middle, Front) = Grow();
+        (Middle, Front, Glowing) = Grow();
         for (var i = 0; i < 3; i++)
             Vents.Add((width * (0.16f + 0.34f * i + 0.12f * Next()), height * (0.86f + 0.08f * Next())));
     }
@@ -106,12 +117,12 @@ internal sealed class Reef : IDisposable
                 px[y * _w + x] = 0xFF000000u | ((uint)c.X << 16) | ((uint)c.Y << 8) | (uint)c.Z;
             }
         });
-        using var bmp = new SKBitmap(new SKImageInfo(_w, _h, SKColorType.Bgra8888, SKAlphaType.Premul));
+        using var bmp = new SKBitmap(new SKImageInfo(_w, _h, SKColorType.Bgra8888, SKAlphaType.Opaque));
         MemoryMarshal.AsBytes(px.AsSpan()).CopyTo(bmp.GetPixelSpan());
         return SKImage.FromBitmap(bmp);
     }
 
-    private (SKImage Middle, SKImage Front) Grow()
+    private (Layer Middle, Layer Front, Layer Glowing) Grow()
     {
         var info = new SKImageInfo(_w, _h, SKColorType.Bgra8888, SKAlphaType.Premul);
         using var middle = SKSurface.Create(info);
@@ -172,7 +183,22 @@ internal sealed class Reef : IDisposable
             c.DrawImage(image, new SKRect(left, top, left + image.Width * k, top + image.Height * k),
                 new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear), paint);
         }
-        return (middle.Snapshot(), front.Snapshot());
+        using var a = middle.Snapshot();
+        using var b = front.Snapshot();
+        using var glowing = SKSurface.Create(info);
+        glowing.Canvas.Clear(SKColors.Transparent);
+        using var fluorescent = new SKPaint { BlendMode = SKBlendMode.Plus };
+        fluorescent.ColorFilter = SKColorFilter.CreateColorMatrix(new[]
+        {
+            0.9f, -0.3f, -0.1f, 0, -0.1f,
+            -0.3f, 0.8f, -0.1f, 0, -0.1f,
+            0.1f, 0, 0.9f, 0, -0.05f,
+            0, 0, 0, 1f, 0
+        });
+        glowing.Canvas.DrawImage(a, 0, 0, fluorescent);
+        glowing.Canvas.DrawImage(b, 0, 0, fluorescent);
+        using var lit = glowing.Snapshot();
+        return (Trim(a), Trim(b), Trim(lit));
     }
 
     private static readonly uint[] Bright = { 0xFF5A8A, 0xB45CFF, 0xFF8A2A, 0x3FD6A0, 0x5C8CFF, 0xFFD23C, 0xE03C6E, 0x8CE04A };
@@ -299,11 +325,37 @@ internal sealed class Reef : IDisposable
         return skin;
     }
 
+    private static Layer Trim(SKImage image)
+    {
+        using var all = SKBitmap.FromImage(image);
+        var px = MemoryMarshal.Cast<byte, uint>(all.GetPixelSpan());
+        int left = all.Width, top = all.Height, right = 0, bottom = 0;
+        for (var y = 0; y < all.Height; y++)
+        {
+            var row = px.Slice(y * all.Width, all.Width);
+            var first = row.IndexOfAnyExcept(0u);
+            if (first < 0) continue;
+            left = Math.Min(left, first);
+            right = Math.Max(right, row.LastIndexOfAnyExcept(0u) + 1);
+            top = Math.Min(top, y);
+            bottom = y + 1;
+        }
+        if (right <= left) (left, top, right, bottom) = (0, 0, 1, 1);
+        var part = new SKBitmap(new SKImageInfo(right - left, bottom - top, all.ColorType, all.AlphaType));
+        using (part)
+        {
+            for (var y = top; y < bottom; y++)
+                px.Slice(y * all.Width + left, right - left).CopyTo(MemoryMarshal.Cast<byte, uint>(part.GetPixelSpan())[((y - top) * part.Width)..]);
+            return new Layer(SKImage.FromBitmap(part), left, top);
+        }
+    }
+
     public void Dispose()
     {
         Water.Dispose();
         Middle.Dispose();
         Front.Dispose();
+        Glowing.Dispose();
         foreach (var s in _own) s.Dispose();
     }
 }
