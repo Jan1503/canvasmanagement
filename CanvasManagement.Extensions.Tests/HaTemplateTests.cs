@@ -64,7 +64,7 @@ public sealed class HaTemplateTests : IDisposable
         Add("sensor.withings_hauttemperatur", "35.1", "°C", "temperature", "o", "watch");
         Add("sensor.lawn_temperature", "4.9", "°C", "temperature", "g", "lawn");
         var rooms = Home().Rooms;
-        Assert.Equal(22.3, rooms.Single(r => r.Name == "Kitchen").Temperature);
+        Assert.Equal((22.3, null), (rooms.Single(r => r.Name == "Kitchen").Temperature, rooms.Single(r => r.Name == "Kitchen").Humidity));
         Assert.DoesNotContain(rooms, r => r.Name == "Office");
         // The garden is cold, and last.
         Assert.Equal(("Lawn", 4.9), (rooms[^1].Name, rooms[^1].Temperature));
@@ -85,6 +85,7 @@ public sealed class HaTemplateTests : IDisposable
     [InlineData("18", "68.5", null)]
     [InlineData("21", "21.4", 21.4)]
     [InlineData("70", "71", 71.0)]
+    [InlineData("18", "41.5", null)]
     public void A_thermostat_counts_in_the_unit_of_its_target(string target, string now, double? shown)
     {
         Rooms(new HaRoom("h", "Hall", 0));

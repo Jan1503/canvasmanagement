@@ -90,9 +90,7 @@ internal sealed partial class HaHouse(IReadOnlySet<string> use, IReadOnlySet<str
         if (e.EntityId.Equals(room.TemperatureEntity, StringComparison.OrdinalIgnoreCase)) return 90;
         if (NotAir().IsMatch(e.EntityId) || NoRoom().IsMatch(e.EntityId) || NoRoom().IsMatch(e.FriendlyName ?? "")) return -1;
         var device = Beside(e).ToArray();
-        // In a room with a roof neither the forecast nor a weather station tells how warm it is.
-        if (!room.Outside && (Weather().IsMatch(e.EntityId) || Weather().IsMatch(e.FriendlyName ?? "") || device.Any(x => Is(x, "sensor", "pressure", "atmospheric_pressure", "wind_speed", "precipitation", "precipitation_intensity"))))
-            return -1;
+        if (IsWeather(e, room)) return -1;
         if (Is(e, "climate")) return 30;
         // A plug or a relay measures its own warmth.
         if (device.Any(x => Is(x, "sensor", "power", "current") || Is(x, "light"))) return -1;
@@ -106,7 +104,12 @@ internal sealed partial class HaHouse(IReadOnlySet<string> use, IReadOnlySet<str
         .Select(e => (e.EntityId, Score: Score(e, room))).Where(e => e.Score >= 0)
         .OrderByDescending(e => e.Score).ThenBy(e => e.EntityId, StringComparer.Ordinal).Select(e => e.EntityId).ToArray();
 
-    public string? Humidity(HaRoom room) => room.HumidityEntity ?? In(room).Where(e => Is(e, "sensor", "humidity") && !NotAir().IsMatch(e.EntityId))
+    /// <summary>In a room with a roof neither the forecast nor a weather station tells how warm or damp it is.</summary>
+    private bool IsWeather(HaEntityState e, HaRoom room) =>
+        !room.Outside && (Weather().IsMatch(e.EntityId) || Weather().IsMatch(e.FriendlyName ?? "") ||
+                          Beside(e).Any(x => Is(x, "sensor", "pressure", "atmospheric_pressure", "wind_speed", "precipitation", "precipitation_intensity")));
+
+    public string? Humidity(HaRoom room) => room.HumidityEntity ?? In(room).Where(e => Is(e, "sensor", "humidity") && !NotAir().IsMatch(e.EntityId) && !IsWeather(e, room))
         .OrderByDescending(e => use.Contains(e.EntityId)).ThenBy(e => e.EntityId, StringComparer.Ordinal).Select(e => e.EntityId).FirstOrDefault();
 
     // ── Names ─────────────────────────────────────────────────────────────────
@@ -156,7 +159,8 @@ internal sealed partial class HaHouse(IReadOnlySet<string> use, IReadOnlySet<str
         if (!HomeAssistantBridge.TryAttrDouble(id, "current_temperature", out var now)) return null;
         // A thermostat does not say its unit. Set to 18 it counts in Celsius, and then 68 is the water of a boiler.
         var fahrenheit = HomeAssistantBridge.TryAttrDouble(id, "temperature", out var target) ? target > 45 : now > 45;
-        return Temperature(now, fahrenheit ? "°F" : "°C");
+        // A heating circuit tells the water it sends, not the air of a room.
+        return Temperature(now, fahrenheit ? "°F" : "°C") is { Celsius: <= 35 } air ? air : null;
     }
 
     public static (double Value, double Celsius)? Temperature(double value, string? unit)
