@@ -145,6 +145,10 @@ public sealed class HaDashboardTests : IDisposable
         Assert.Equal(("2082.5", "W"), Of("sensor.a"));
         HomeAssistantBridge.Language = "de";
         Assert.Equal(("2082,5", "W"), Of("sensor.a"));
+        HomeAssistantBridge.Set("camera.gate", "recording", null, "Gate");
+        Assert.Equal(("Nimmt auf", ""), Of("camera.gate"));
+        HomeAssistantBridge.Set("sensor.uptime", "2020-11-12T12:03:06+00:00", null, "Uptime");
+        Assert.StartsWith("12.11. ", Of("sensor.uptime").Item1);
         Assert.Equal(("Zu", ""), Of("binary_sensor.door"));
         Assert.Equal(("Bewölkt 3,2°", ""), Of("weather.home"));
         Assert.Equal(("22", ""), Of("climate.x", """{"attribute":"temperature"}"""));

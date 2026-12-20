@@ -12,7 +12,7 @@ internal static class HaState
     {
         ["on"] = "An", ["off"] = "Aus", ["open"] = "Offen", ["closed"] = "Zu", ["opening"] = "Öffnet", ["closing"] = "Schließt",
         ["home"] = "Zuhause", ["not_home"] = "Unterwegs", ["locked"] = "Abgeschlossen", ["unlocked"] = "Offen", ["jammed"] = "Klemmt",
-        ["unavailable"] = "Nicht da", ["unknown"] = "Unbekannt", ["idle"] = "Bereit", ["playing"] = "Spielt", ["paused"] = "Pause",
+        ["unavailable"] = "Nicht da", ["unknown"] = "Unbekannt", ["idle"] = "Bereit", ["playing"] = "Spielt", ["buffering"] = "Lädt", ["recording"] = "Nimmt auf", ["streaming"] = "Überträgt", ["paused"] = "Pause",
         ["standby"] = "Standby", ["heat"] = "Heizen", ["cool"] = "Kühlen", ["auto"] = "Auto", ["heat_cool"] = "Auto", ["dry"] = "Trocknen",
         ["fan_only"] = "Lüften", ["heating"] = "Heizt", ["cooling"] = "Kühlt", ["drying"] = "Trocknet", ["fan"] = "Lüftet",
         ["preheating"] = "Heizt vor", ["defrosting"] = "Taut ab", ["cleaning"] = "Reinigt", ["docked"] = "In der Station", ["returning"] = "Fährt zurück",
@@ -115,7 +115,8 @@ internal static class HaState
         if (domain is "person" or "device_tracker") return (Word(e.State), "");
         if (domain == "light" && e.State == "on" && HomeAssistantBridge.TryAttrDouble(e.EntityId, "brightness", out var level))
             return (Math.Max(1, Math.Round(level / 2.55)).ToString(CultureInfo.InvariantCulture), "%");
-        if (e.DeviceClass is "timestamp" || domain is "button" or "event" or "scene" or "input_datetime" or "date")
+        // Not every moment says that it is one, an uptime for example does not.
+        if (e.DeviceClass is "timestamp" || (e.State.Length > 15 && e.State[4] == '-' && e.State[10] == 'T') || domain is "button" or "event" or "scene" or "input_datetime" or "date")
             if (DateTimeOffset.TryParse(e.State, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var at))
                 return (Moment(at.LocalDateTime, e.State.Length > 10), "");
         return e.Unit != null || TryNumber(e.State, out _)
