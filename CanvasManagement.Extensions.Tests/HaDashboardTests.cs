@@ -179,6 +179,30 @@ public sealed class HaDashboardTests : IDisposable
     }
 
     [Fact]
+    public void Views_of_unknown_cards_only_are_left_out()
+    {
+        using var walls = new CanvasManager(128, 64);
+        var tile = new HomeAssistantDashboardExtension(walls.GetCanvas(0, "dash")) { Dashboard = "wall-board" };
+        SKColor[] Drawn()
+        {
+            using var picture = new SKBitmap(128, 64);
+            using var canvas = new SKCanvas(picture);
+            tile.Draw(canvas, 128, 64);
+            canvas.Flush();
+            return picture.Pixels;
+        }
+
+        const string camera = """{"title":"Cam","type":"panel","cards":[{"type":"custom:frigate-card","cameras":[]}]}""";
+        HomeAssistantBridge.SetDashboard("wall-board", $$"""{"views":[{"title":"A","cards":[{"type":"tile","entity":"sensor.a"}]},{{camera}}]}""");
+        var first = Drawn();
+        tile.NextPage();
+        Assert.Equal(first, Drawn());
+        // Asked for by name it says what is missing.
+        tile.View = "Cam";
+        Assert.NotEqual(first, Drawn());
+    }
+
+    [Fact]
     public void A_busy_sensor_keeps_its_old_history()
     {
         HomeAssistantBridge.RequestHistory("sensor.busy", 6);

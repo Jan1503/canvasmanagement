@@ -175,13 +175,20 @@ public class HomeAssistantDashboardExtension : FrameExtension
         return mark.ToHashCode() is var hash && hash == 0 ? 1 : hash;
     }
 
+    /// <summary>Leaves out pages of nothing but cards that cannot be drawn, such as a view that is one camera card.</summary>
+    private static List<List<HaPlaced>> WithContent(List<List<HaPlaced>> pages)
+    {
+        var good = pages.Where(p => p.Any(x => x.Card.Kind is not (HaCardKind.Unknown or HaCardKind.Heading))).ToList();
+        return good.Count > 0 ? good : pages;
+    }
+
     internal void Draw(SKCanvas canvas, int width, int height)
     {
         Read();
         canvas.Clear(BackgroundColor);
         var heading = string.IsNullOrWhiteSpace(Entities) ? "" : Title.Trim();
         var top = heading.Length > 0 ? MathF.Round(Math.Clamp(height * 0.1f, 8, 36)) : 0;
-        var pages = _views.SelectMany(v => HaDashboardLayout.Pages(v, width, height - (int)top)).ToList();
+        var pages = WithContent(_views.SelectMany(v => HaDashboardLayout.Pages(v, width, height - (int)top)).ToList());
         if (pages.Count == 0)
         {
             var text = _problem ?? (HomeAssistantBridge.Connected ? _views.Count > 0 ? "" : "Loading the dashboard…" : "Home Assistant is not connected");
