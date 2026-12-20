@@ -17,6 +17,13 @@ internal sealed partial class HaHouse(IReadOnlySet<string> use, IReadOnlySet<str
 
     public HaEntityState[] All { get; } = HomeAssistantBridge.All().Where(e => !leaveOut.Contains(e.EntityId)).ToArray();
 
+    /// <summary>Warm, but no air: a body, or the weather of a whole town.</summary>
+    [GeneratedRegex(@"haut|skin|body|k(ö|oe|o)rper|withings|fever|fieber", RegexOptions.IgnoreCase)]
+    private static partial Regex NoRoom();
+
+    [GeneratedRegex(@"openweathermap|owm|weather|wetter|forecast|met_no|pirate|accuweather|dwd|outdoor|outside|au(ß|ss)en", RegexOptions.IgnoreCase)]
+    private static partial Regex Weather();
+
     [GeneratedRegex("device_temp|chip|cpu|proze?ssor|board|boiler|kessel|vorlauf|r(ue|u)cklauf|supply|return_temp|flow_temp|water|wasser|target|soll|setpoint|dew|taupunkt|feels|gef(ue|u)hlt|fridge|freezer|gefrier|kuehl|kuhl|oven|backofen|min_temp|max_temp",
         RegexOptions.IgnoreCase)]
     private static partial Regex NotAir();
@@ -53,9 +60,9 @@ internal sealed partial class HaHouse(IReadOnlySet<string> use, IReadOnlySet<str
 
     public IEnumerable<HaEntityState> In(HaRoom room) => ByRoom[room.Id];
 
-    /// <summary>The ground floor first, then up, then the cellar, then what is on no floor.</summary>
+    /// <summary>The ground floor first, then up, then the cellar, then what is on no floor, then the garden.</summary>
     public static IEnumerable<HaRoom> Rooms => HomeAssistantBridge.Rooms
-        .OrderBy(r => r.Level switch { null => 1000, < 0 => 500 - r.Level.Value, _ => r.Level.Value })
+        .OrderBy(r => r.Outside).ThenBy(r => r.Level switch { null => 1000, < 0 => 500 - r.Level.Value, _ => r.Level.Value })
         .ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase);
 
     // ── What it is ────────────────────────────────────────────────────────────
@@ -81,9 +88,12 @@ internal sealed partial class HaHouse(IReadOnlySet<string> use, IReadOnlySet<str
     {
         if (use.Contains(e.EntityId)) return 100;
         if (e.EntityId.Equals(room.TemperatureEntity, StringComparison.OrdinalIgnoreCase)) return 90;
-        if (NotAir().IsMatch(e.EntityId)) return -1;
-        if (Is(e, "climate")) return 30;
+        if (NotAir().IsMatch(e.EntityId) || NoRoom().IsMatch(e.EntityId) || NoRoom().IsMatch(e.FriendlyName ?? "")) return -1;
         var device = Beside(e).ToArray();
+        // In a room with a roof neither the forecast nor a weather station tells how warm it is.
+        if (!room.Outside && (Weather().IsMatch(e.EntityId) || Weather().IsMatch(e.FriendlyName ?? "") || device.Any(x => Is(x, "sensor", "pressure", "atmospheric_pressure", "wind_speed", "precipitation", "precipitation_intensity"))))
+            return -1;
+        if (Is(e, "climate")) return 30;
         // A plug or a relay measures its own warmth.
         if (device.Any(x => Is(x, "sensor", "power", "current") || Is(x, "light"))) return -1;
         if (device.Any(x => Is(x, "sensor", "humidity") && !NotAir().IsMatch(x.EntityId))) return 40;
@@ -142,14 +152,33 @@ internal sealed partial class HaHouse(IReadOnlySet<string> use, IReadOnlySet<str
     public static (double Value, double Celsius)? Temperature(string id)
     {
         if (!HomeAssistantBridge.TryGet(id, out var e)) return null;
-        var text = HaState.DomainOf(id) == "climate" ? HomeAssistantBridge.Attr(id, "current_temperature") : e.State;
-        return HaState.TryNumber(text, out var value) ? Temperature(value, e.Unit) : null;
+        if (HaState.DomainOf(id) != "climate") return HaState.TryNumber(e.State, out var value) ? Temperature(value, e.Unit) : null;
+        if (!HomeAssistantBridge.TryAttrDouble(id, "current_temperature", out var now)) return null;
+        // A thermostat does not say its unit. Set to 18 it counts in Celsius, and then 68 is the water of a boiler.
+        var fahrenheit = HomeAssistantBridge.TryAttrDouble(id, "temperature", out var target) ? target > 45 : now > 45;
+        return Temperature(now, fahrenheit ? "°F" : "°C");
     }
 
     public static (double Value, double Celsius)? Temperature(double value, string? unit)
     {
-        // A thermostat does not say its unit, but nobody lives at 45 °C.
+        // Without a unit: nobody lives at 45 °C.
         var celsius = unit?.Contains('F') ?? value > 45 ? (value - 32) / 1.8 : value;
         return celsius is > -35 and < 55 ? (value, celsius) : null;
+    }
+
+    /// <summary>
+    ///     The first of the sensors (the best first) that measures now. Indoors one that says 5 or 35 degrees only
+    ///     helps out: it is more likely to hang at a window or lie in the sun than the room to be that cold.
+    /// </summary>
+    public static (string Id, double Value, double Celsius)? Warmth(IEnumerable<string> sensors, bool outside)
+    {
+        (string, double, double)? fallback = null;
+        foreach (var id in sensors)
+            if (Temperature(id) is { } t)
+            {
+                if (outside || t.Celsius is >= 12 and <= 32) return (id, t.Value, t.Celsius);
+                fallback ??= (id, t.Value, t.Celsius);
+            }
+        return fallback;
     }
 }

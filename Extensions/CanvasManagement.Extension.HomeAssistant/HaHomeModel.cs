@@ -17,7 +17,7 @@ internal sealed record HomeModel(string? Condition, double? Outside, IReadOnlyLi
 /// <summary>The entities behind the ready-made dashboard "Home".</summary>
 internal sealed class HomePlan
 {
-    private sealed record Room(string Name, string[] Temperatures, string? RoomHumidity, (string Id, string Device)[] Lights, string[] Openings);
+    private sealed record Room(string Name, bool Outside, string[] Temperatures, string? RoomHumidity, (string Id, string Device)[] Lights, string[] Openings);
 
     private string? _weather;
     private Room[] _rooms = [];
@@ -32,7 +32,7 @@ internal sealed class HomePlan
 
         return new HomePlan
         {
-            _rooms = HaHouse.Rooms.Select(r => new Room(r.Name, house.Temperatures(r), house.Humidity(r),
+            _rooms = HaHouse.Rooms.Select(r => new Room(r.Name, r.Outside, house.Temperatures(r), house.Humidity(r),
                 house.In(r).Where(e => HaHouse.Is(e, "light")).Select(Light).ToArray(),
                 house.In(r).Where(HaHouse.IsOpening).Select(e => e.EntityId).ToArray())).ToArray(),
             _weather = house.All.Where(e => HaHouse.Is(e, "weather") && !HaState.Missing(e.State))
@@ -53,7 +53,7 @@ internal sealed class HomePlan
         var rooms = new List<HomeRoom>();
         foreach (var room in _rooms)
         {
-            var warmth = room.Temperatures.Select(HaHouse.Temperature).FirstOrDefault(t => t != null);
+            var warmth = HaHouse.Warmth(room.Temperatures, room.Outside);
             var open = room.Openings.Any(HaHouse.IsOpen);
             if (warmth == null && room.Lights.Length == 0 && room.Openings.Length == 0) continue;
             rooms.Add(new HomeRoom(room.Name, warmth?.Value, warmth?.Celsius, warmth == null ? null : HaHouse.Percent(room.RoomHumidity), On(room.Lights), open));

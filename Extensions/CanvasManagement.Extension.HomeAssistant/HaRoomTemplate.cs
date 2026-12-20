@@ -32,7 +32,9 @@ internal sealed class HaRoomTemplate(ICanvas host, bool demo) : HaTemplate(host)
         if (!_small && _room?.Tiles.Count > 0)
             if (w >= h * 1.2f)
             {
-                _hero.Right = MathF.Round(Math.Min(w * 0.5f, h * 2.4f));
+                // A few tiles leave the warmth more room.
+                var tiles = _room.Tiles.Count <= 4 ? Math.Min(w * 0.5f, Math.Max(120, 150 * U)) : w * 0.5f;
+                _hero.Right = MathF.Round(Math.Min(w - tiles, Math.Max(w * 0.5f, h * 2.4f)));
                 _tiles = new SKRect(_hero.Right + gap, 0, w, h);
             }
             else

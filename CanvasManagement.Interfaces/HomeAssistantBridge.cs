@@ -41,7 +41,16 @@ public readonly record struct HaForecast(DateTime Utc, string Condition, double?
 
 /// <summary>A room (area) of the house. The sensors are those its settings in Home Assistant name.</summary>
 /// <param name="Level">Number of the floor, 0 for the ground floor; null when the room is on none.</param>
-public sealed record HaRoom(string Id, string Name, int? Level, string? TemperatureEntity = null, string? HumidityEntity = null);
+/// <param name="Floor">Name of the floor, such as "Garden".</param>
+public sealed partial record HaRoom(string Id, string Name, int? Level, string? TemperatureEntity = null, string? HumidityEntity = null, string? Floor = null)
+{
+    /// <summary>A garden, a terrace or a driveway, by its name or that of its floor: rooms with weather.</summary>
+    public bool Outside => OutsideWords().IsMatch(Name) || Floor != null && OutsideWords().IsMatch(Floor);
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"au(ß|ss)en|outdoor|outside|exterior|garten|garden|terrass|balkon|balcon|carport|einfahrt|driveway|innenhof|hof\b|yard|patio|vorgarten",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex OutsideWords();
+}
 
 /// <summary>Where an entity belongs: its room and its device.</summary>
 /// <param name="Auxiliary">For settings and diagnosis rather than for people.</param>
@@ -161,7 +170,8 @@ public static class HomeAssistantBridge
                 ? [new("Wohnzimmer", "living"), new("Küche", "kitchen"), new("Schlafzimmer", "bedroom"), new("Kinderzimmer", "kids")]
                 : [new("Living room", "living"), new("Kitchen", "kitchen"), new("Bedroom", "bedroom"), new("Kids' room", "kids")];
         if (path != "template:room") return [];
-        var used = Places.Where(p => p.Value is { RoomId: not null, Auxiliary: false } && TryGet(p.Key, out var e) &&
+        // Thermostats that never report make no room.
+        var used = Places.Where(p => p.Value is { RoomId: not null, Auxiliary: false } && TryGet(p.Key, out var e) && e.State is not ("unavailable" or "unknown" or "") &&
                                      (e.EntityId.StartsWith("light.", StringComparison.OrdinalIgnoreCase) || e.EntityId.StartsWith("climate.", StringComparison.OrdinalIgnoreCase) ||
                                       e.DeviceClass is "temperature" or "window" or "door" or "motion" or "occupancy" or "carbon_dioxide"))
             .Select(p => p.Value.RoomId!).ToHashSet();

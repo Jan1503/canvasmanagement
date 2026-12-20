@@ -12,7 +12,7 @@ internal sealed class RoomPlan
 {
     private const int Hours = 24;
 
-    private sealed record Room(string Id, string Name, string[] Temperatures, string? Humidity, (string Id, string Device, string Name)[] Lights, string[] Openings,
+    private sealed record Room(string Id, string Name, bool Outside, string[] Temperatures, string? Humidity, (string Id, string Device, string Name)[] Lights, string[] Openings,
         string[] Climates, string[] Blinds, string[] Air, string[] Motions, string[] Players);
 
     private Room[] _rooms = [];
@@ -25,7 +25,7 @@ internal sealed class RoomPlan
             _rooms = HaHouse.Rooms.Select(r =>
             {
                 string[] Of(Func<HaEntityState, bool> which) => house.In(r).Where(which).OrderByDescending(e => use.Contains(e.EntityId)).Select(e => e.EntityId).ToArray();
-                return new Room(r.Id, r.Name, house.Temperatures(r), house.Humidity(r),
+                return new Room(r.Id, r.Name, r.Outside, house.Temperatures(r), house.Humidity(r),
                     house.In(r).Where(e => HaHouse.Is(e, "light")).Select(e => (e.EntityId, house.PlaceOf(e.EntityId).DeviceId ?? e.EntityId, HaHouse.ThingOf(e, r.Name))).ToArray(),
                     Of(HaHouse.IsOpening), Of(e => HaHouse.Is(e, "climate")), Of(e => HaHouse.Is(e, "cover") && !HaHouse.IsOpening(e)),
                     Of(e => HaHouse.Is(e, "sensor", "carbon_dioxide")), Of(house.IsMotion), Of(e => HaHouse.Is(e, "media_player")));
@@ -53,12 +53,7 @@ internal sealed class RoomPlan
             room.Lights.Any(l => HaHouse.State(l.Id) == "on"), Tiles(room));
     }
 
-    private static (string Id, double Value, double Celsius)? Warmth(Room room)
-    {
-        foreach (var id in room.Temperatures)
-            if (HaHouse.Temperature(id) is { } t) return (id, t.Value, t.Celsius);
-        return null;
-    }
+    private static (string Id, double Value, double Celsius)? Warmth(Room room) => HaHouse.Warmth(room.Temperatures, room.Outside);
 
     private static HaSample[] Day(string id, double now)
     {

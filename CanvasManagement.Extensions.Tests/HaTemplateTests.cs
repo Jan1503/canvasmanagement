@@ -53,6 +53,47 @@ public sealed class HaTemplateTests : IDisposable
     }
 
     [Fact]
+    public void Neither_skin_nor_the_weather_of_the_town_is_a_room()
+    {
+        Rooms(new HaRoom("k", "Kitchen", 1), new HaRoom("o", "Office", -1), new HaRoom("g", "Lawn", null, Floor: "Outside"));
+        Add("sensor.openweathermap_temperature", "5.8", "°C", "temperature", "k", "owm");
+        Add("sensor.openweathermap_humidity", "99", "%", "humidity", "k", "owm");
+        Add("sensor.station_temperature", "6.1", "°C", "temperature", "k", "station");
+        Add("sensor.station_pressure", "1013", "hPa", "pressure", "k", "station");
+        Add("sensor.kitchen_motion_temperature", "22.3", "°C", "temperature", "k", "motion");
+        Add("sensor.withings_hauttemperatur", "35.1", "°C", "temperature", "o", "watch");
+        Add("sensor.lawn_temperature", "4.9", "°C", "temperature", "g", "lawn");
+        var rooms = Home().Rooms;
+        Assert.Equal(22.3, rooms.Single(r => r.Name == "Kitchen").Temperature);
+        Assert.DoesNotContain(rooms, r => r.Name == "Office");
+        // The garden is cold, and last.
+        Assert.Equal(("Lawn", 4.9), (rooms[^1].Name, rooms[^1].Temperature));
+    }
+
+    [Fact]
+    public void A_cold_window_sill_only_helps_out()
+    {
+        Rooms(new HaRoom("b", "Bedroom", 1));
+        Add("sensor.a_window", "4.2", "°C", "temperature", "b", "a");
+        Add("sensor.b_bed", "19.5", "°C", "temperature", "b", "b");
+        Assert.Equal(19.5, Home().Rooms[0].Temperature);
+        Add("sensor.b_bed", "unavailable", "°C", "temperature", "b", "b");
+        Assert.Equal(4.2, Home().Rooms[0].Temperature);
+    }
+
+    [Theory]
+    [InlineData("18", "68.5", null)]
+    [InlineData("21", "21.4", 21.4)]
+    [InlineData("70", "71", 71.0)]
+    public void A_thermostat_counts_in_the_unit_of_its_target(string target, string now, double? shown)
+    {
+        Rooms(new HaRoom("h", "Hall", 0));
+        Add("climate.boiler", "auto", null, null, "h", "c");
+        HomeAssistantBridge.SetExtra("climate.boiler", new() { ["temperature"] = target, ["current_temperature"] = now });
+        Assert.Equal(shown, HaHouse.Temperature("climate.boiler")?.Value);
+    }
+
+    [Fact]
     public void Settings_of_the_room_count_more_and_the_user_most()
     {
         Rooms(new HaRoom("bath", "Bath", 1, "sensor.chosen"));
@@ -318,6 +359,7 @@ public sealed class HaTemplateTests : IDisposable
         Add("sensor.k", "22", "°C", "temperature", "k", "a");
         Add("sensor.b", "18", "°C", "temperature", "b", "b");
         Add("switch.s", "on", null, null, "s", "s");
+        Add("climate.s", "unavailable", null, null, "s", "t");
         Assert.Equal("Bedroom", Room("bedroom")?.Name);
         Assert.Equal("Bedroom", Room("B")?.Name);
         Assert.Null(Room("cinema"));
