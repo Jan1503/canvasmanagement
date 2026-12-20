@@ -30,11 +30,11 @@ public class HomeAssistantDashboardExtension : FrameExtension
     {
     }
 
-    [ExtensionParameter("Dashboard", "Address of the dashboard in Home Assistant, such as dashboard-wall (empty = the default one). template:home and template:energy make themselves; with -demo behind they show made-up values",
+    [ExtensionParameter("Dashboard", "Address of the dashboard in Home Assistant, such as dashboard-wall (empty = the default one). template:home, template:energy, template:security and template:room make themselves; with -demo behind they show made-up values",
         DefaultValue = "", Order = 1)]
     public string Dashboard { get; set; } = "";
 
-    [ExtensionParameter("View", "One view: its title, address or number (empty = all in turn)", DefaultValue = "", Order = 2)]
+    [ExtensionParameter("View", "One view: its title, address or number; for template:room the room (empty = all in turn)", DefaultValue = "", Order = 2)]
     public string View { get; set; } = "";
 
     [ExtensionParameter("Entities", "Entities to show instead of a dashboard, separated by commas", DefaultValue = "", Order = 3)]
@@ -147,6 +147,7 @@ public class HomeAssistantDashboardExtension : FrameExtension
             _listsFrom = (UseEntities, LeaveOutEntities);
             (_use, _leaveOut) = (Ids(UseEntities).ToHashSet(StringComparer.OrdinalIgnoreCase), Ids(LeaveOutEntities).ToHashSet(StringComparer.OrdinalIgnoreCase));
         }
+        _template.View = View.Trim();
         _template.Draw(canvas, width, height, time, _page, new HaCardColors(CardColor, LabelColor, ValueColor), BackgroundColor, _use, _leaveOut);
     }
 

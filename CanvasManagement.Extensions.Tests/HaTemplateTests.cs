@@ -217,12 +217,143 @@ public sealed class HaTemplateTests : IDisposable
         Assert.Contains("empty", Energy().Problem);
     }
 
+    // ── Security ──────────────────────────────────────────────────────────────
+
+    private static SecurityModel Security() => SecurityPlan.Make(Nothing, Nothing).Read();
+
+    private static HaTile Tile(IEnumerable<HaTile> tiles, string icon) => Assert.Single(tiles, t => t.Icon == icon);
+
+    private void Ago(string id, string state, string? kind, double minutes, string? room = null, string? device = null, string? name = null)
+    {
+        Add(id, state, null, kind, room, device, name: name);
+        HomeAssistantBridge.Set(id, state, null, name ?? id, null, kind, DateTime.UtcNow.AddMinutes(-minutes));
+    }
+
+    [Fact]
+    public void The_door_of_a_dryer_is_no_door_of_the_house()
+    {
+        Rooms(new HaRoom("l", "Laundry", -1));
+        Add("binary_sensor.dryer_door", "on", null, "door", "l", "d");
+        Add("binary_sensor.waschetrockner_tur", "on", null, "door", "l", "w");
+        Add("binary_sensor.waschkuche_fenster", "off", null, "window", "l", "f");
+        Assert.Equal(SafeLevel.Safe, Security().Level);
+        Assert.Empty(Home().Open);
+    }
+
+    [Fact]
+    public void A_contact_that_does_not_report_is_not_closed()
+    {
+        Add("binary_sensor.front_door", "off", null, "door");
+        Add("binary_sensor.back_door", "unavailable", null, "door");
+        var now = Security();
+        Assert.Equal(SafeLevel.Silent, now.Level);
+        Assert.True(Tile(now.Tiles, "window-closed-variant").Alert);
+        Assert.Equal(1, Home().Silent);
+    }
+
+    [Theory]
+    [InlineData("lock.door", "unlocked", null, SafeLevel.Open)]
+    [InlineData("lock.door", "jammed", null, SafeLevel.Open)]
+    [InlineData("lock.door", "locked", null, SafeLevel.Safe)]
+    [InlineData("cover.gate", "open", "garage", SafeLevel.Open)]
+    [InlineData("cover.blind", "open", "shutter", SafeLevel.Unknown)]
+    [InlineData("binary_sensor.smoke", "on", "smoke", SafeLevel.Alarm)]
+    [InlineData("binary_sensor.leak", "on", "moisture", SafeLevel.Alarm)]
+    [InlineData("binary_sensor.smoke", "unavailable", "smoke", SafeLevel.Silent)]
+    [InlineData("alarm_control_panel.home", "triggered", null, SafeLevel.Alarm)]
+    public void The_shield_tells_the_worst(string id, string state, string? kind, object level)
+    {
+        Add(id, state, null, kind);
+        Assert.Equal(level, Security().Level);
+    }
+
+    [Fact]
+    public void A_camera_that_knows_people_only_reports_people()
+    {
+        Ago("binary_sensor.drive_motion", "on", "motion", 0, device: "camera", name: "Drive Motion");
+        Ago("binary_sensor.drive_car_occupancy", "on", "occupancy", 0, device: "camera", name: "Drive Car occupancy");
+        Ago("binary_sensor.drive_person_occupancy", "off", "occupancy", 12, device: "camera", name: "Drive Person occupancy");
+        Ago("binary_sensor.tablet_camera_motion", "on", "motion", 0, name: "Tablet");
+        var now = Security();
+        Assert.False(now.Motion);
+        var last = Assert.Single(now.Events);
+        Assert.Equal(("Drive", "Person"), (last.Name, last.Word));
+    }
+
+    [Fact]
+    public void A_restart_of_home_assistant_is_no_news()
+    {
+        for (var i = 0; i < 9; i++) Ago($"binary_sensor.motion_{i}", "off", "motion", 30, name: $"Place {i}");
+        Ago("binary_sensor.hall", "off", "motion", 10, name: "Hall");
+        Assert.Equal(["Hall"], Security().Events.Select(e => e.Name));
+    }
+
+    [Fact]
+    public void Who_rings_is_on_the_wall_for_a_moment()
+    {
+        Add("lock.door", "locked");
+        Add("event.front_doorbell", DateTime.UtcNow.AddSeconds(-5).ToString("o"), null, "doorbell", name: "Front");
+        Assert.Equal((SafeLevel.Bell, "Front"), (Security().Level, Security().Detail));
+        Add("event.front_doorbell", DateTime.UtcNow.AddMinutes(-5).ToString("o"), null, "doorbell", name: "Front");
+        Assert.Equal((SafeLevel.Safe, 1), (Security().Level, Security().Events.Count));
+    }
+
+    [Fact]
+    public void Empty_batteries_count_where_something_watches()
+    {
+        Add("binary_sensor.door", "off", null, "door", device: "contact", name: "Door");
+        Add("sensor.door_battery", "4", "%", "battery", device: "contact", auxiliary: true);
+        Add("sensor.phone_battery", "2", "%", "battery", device: "phone");
+        Assert.Equal(["Door"], Tile(Security().Tiles, "battery-alert").Ways);
+    }
+
+    // ── Room ──────────────────────────────────────────────────────────────────
+
+    private static RoomModel? Room(string view, int page = 0) => RoomPlan.Make(Nothing, Nothing).Read(view, page);
+
+    [Fact]
+    public void A_room_is_found_by_its_name_or_id_or_takes_its_turn()
+    {
+        Rooms(new HaRoom("k", "Kitchen", 0), new HaRoom("b", "Bedroom", 1), new HaRoom("s", "Store", 0));
+        Add("sensor.k", "22", "°C", "temperature", "k", "a");
+        Add("sensor.b", "18", "°C", "temperature", "b", "b");
+        Add("switch.s", "on", null, null, "s", "s");
+        Assert.Equal("Bedroom", Room("bedroom")?.Name);
+        Assert.Equal("Bedroom", Room("B")?.Name);
+        Assert.Null(Room("cinema"));
+        Assert.Equal(["Kitchen", "Bedroom", "Kitchen"], Enumerable.Range(0, 3).Select(i => Room("", i)!.Name));
+        // Nothing is known of the store, so nobody can pick it.
+        Assert.Equal([new HaViewInfo("Bedroom", "b"), new HaViewInfo("Kitchen", "k")], HomeAssistantBridge.ReadyMadeViews("template:room"));
+    }
+
+    [Fact]
+    public void A_room_tells_what_is_on_there_and_how_warm_it_was()
+    {
+        Rooms(new HaRoom("k", "Kitchen", 0));
+        Add("sensor.k", "22", "°C", "temperature", "k", "a");
+        Add("light.ceiling", "on", null, null, "k", "l1", name: "Kitchen Ceiling Light");
+        Add("light.worktop", "off", null, null, "k", "l2", name: "Kitchen Worktop");
+        Add("sensor.co2", "1500", "ppm", "carbon_dioxide", "k", "a");
+        Add("climate.k", "heat", null, null, "k", "c");
+        HomeAssistantBridge.SetExtra("climate.k", new() { ["temperature"] = "21.5", ["hvac_action"] = "heating" });
+        Room("k");
+        Assert.True(HomeAssistantBridge.IsWatched("sensor.k"));
+        HomeAssistantBridge.SeedHistory("sensor.k", [new(DateTime.UtcNow.AddHours(-30), 5), new(DateTime.UtcNow.AddHours(-3), 20), new(DateTime.UtcNow.AddHours(-2), 888)]);
+
+        var room = Room("k")!;
+        Assert.Equal([20, 22], room.Day.Select(s => s.Value));
+        Assert.True(room.Light);
+        Assert.Equal("Ceiling", Tile(room.Tiles, "lightbulb").Ways[0]);
+        Assert.Equal("Set to 21.5°, Heating", Tile(room.Tiles, "radiator").Ways[0]);
+        Assert.True(Tile(room.Tiles, "molecule-co2").Alert);
+    }
+
     // ── On the wall ───────────────────────────────────────────────────────────
 
     [Fact]
     public void Made_up_ones_are_offered_without_home_assistant()
     {
-        Assert.Equal(4, HomeAssistantBridge.ReadyMade().Count);
+        Assert.Equal(8, HomeAssistantBridge.ReadyMade().Count);
         HomeAssistantBridge.Connected = false;
         Assert.All(HomeAssistantBridge.ReadyMade(), d => Assert.EndsWith("-demo", d.Path));
     }
@@ -230,7 +361,7 @@ public sealed class HaTemplateTests : IDisposable
     public static TheoryData<string, int, int> Walls()
     {
         var all = new TheoryData<string, int, int>();
-        foreach (var path in new[] { "template:home", "template:home-demo", "template:energy", "template:energy-demo", "template:nonsense" })
+        foreach (var path in new[] { "template:home", "template:home-demo", "template:energy", "template:energy-demo", "template:security", "template:security-demo", "template:room", "template:room-demo", "template:nonsense" })
             foreach (var (w, h) in new[] { (384, 192), (64, 32), (64, 64), (128, 64), (64, 256), (512, 64), (768, 384) }) all.Add(path, w, h);
         return all;
     }

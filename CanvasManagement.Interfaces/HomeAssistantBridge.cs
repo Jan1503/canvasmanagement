@@ -147,11 +147,25 @@ public static class HomeAssistantBridge
     public static IReadOnlyList<HaDashboardInfo> ReadyMade()
     {
         var german = Language.StartsWith("de", StringComparison.OrdinalIgnoreCase);
-        var (home, energy) = german ? ("Zuhause", "Energie") : ("Home", "Energy");
-        HaDashboardInfo[] demo = [new("template:home-demo", $"{home} (Demo)"), new("template:energy-demo", $"{energy} (Demo)")];
-        return Connected
-            ? [new("template:home", german ? "Zuhause (automatisch)" : "Home (automatic)"), new("template:energy", german ? "Energie (automatisch)" : "Energy (automatic)"), .. demo]
-            : demo;
+        (string Path, string Title)[] all = german ? [("home", "Zuhause"), ("energy", "Energie"), ("security", "Sicherheit"), ("room", "Raum")]
+            : [("home", "Home"), ("energy", "Energy"), ("security", "Security"), ("room", "Room")];
+        var demo = all.Select(d => new HaDashboardInfo($"template:{d.Path}-demo", $"{d.Title} (Demo)"));
+        return (Connected ? all.Select(d => new HaDashboardInfo("template:" + d.Path, $"{d.Title} ({(german ? "automatisch" : "automatic")})")).Concat(demo) : demo).ToArray();
+    }
+
+    /// <summary>What can be picked by itself from a dashboard nobody has to make: the rooms.</summary>
+    public static IReadOnlyList<HaViewInfo> ReadyMadeViews(string path)
+    {
+        if (path == "template:room-demo")
+            return Language.StartsWith("de", StringComparison.OrdinalIgnoreCase)
+                ? [new("Wohnzimmer", "living"), new("Küche", "kitchen"), new("Schlafzimmer", "bedroom"), new("Kinderzimmer", "kids")]
+                : [new("Living room", "living"), new("Kitchen", "kitchen"), new("Bedroom", "bedroom"), new("Kids' room", "kids")];
+        if (path != "template:room") return [];
+        var used = Places.Where(p => p.Value is { RoomId: not null, Auxiliary: false } && TryGet(p.Key, out var e) &&
+                                     (e.EntityId.StartsWith("light.", StringComparison.OrdinalIgnoreCase) || e.EntityId.StartsWith("climate.", StringComparison.OrdinalIgnoreCase) ||
+                                      e.DeviceClass is "temperature" or "window" or "door" or "motion" or "occupancy" or "carbon_dioxide"))
+            .Select(p => p.Value.RoomId!).ToHashSet();
+        return Rooms.Where(r => used.Contains(r.Id)).OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase).Select(r => new HaViewInfo(r.Name, r.Id)).ToArray();
     }
 
     /// <summary>The views worth showing by the path of their dashboard; a little later than the list of dashboards.</summary>

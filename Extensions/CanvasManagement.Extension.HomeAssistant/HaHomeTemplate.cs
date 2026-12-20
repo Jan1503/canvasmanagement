@@ -20,7 +20,7 @@ internal sealed class HaHomeTemplate(ICanvas host, bool demo) : HaTemplate(host)
         Arrange(width, height);
         _page = page % Pages;
         var mark = new HashCode();
-        mark.Add((_home.Condition, _home.Night, _home.Outside, _home.LightsOn, DateTime.Now.Ticks / TimeSpan.TicksPerMinute, HomeAssistantBridge.Connected, _page));
+        mark.Add((_home.Condition, _home.Night, _home.Outside, _home.LightsOn, _home.Silent, DateTime.Now.Ticks / TimeSpan.TicksPerMinute, HomeAssistantBridge.Connected, _page));
         foreach (var room in _home.Rooms) mark.Add(room);
         foreach (var day in _home.Days) mark.Add(day);
         foreach (var name in _home.Open.Concat(_home.Alarms)) mark.Add(name);
@@ -50,17 +50,8 @@ internal sealed class HaHomeTemplate(ICanvas host, bool demo) : HaTemplate(host)
         if (!_line.IsEmpty) _tiles.Bottom = _line.Top - gap;
 
         // As many tiles as can be read; the biggest if there are few rooms.
-        var (mostColumns, mostRows) = (Math.Max(1, (int)(_tiles.Width / Math.Max(54, 74 * U))), Math.Max(1, (int)(_tiles.Height / Math.Max(26, 36 * U))));
         var count = Math.Max(1, _home.Rooms.Count);
-        var ugly = float.MaxValue;
-        for (var c = 1; c <= mostColumns; c++)
-        {
-            var r = Math.Min(mostRows, (int)Math.Ceiling(count / (float)c));
-            var missing = Math.Max(0, count - c * r);
-            var shape = _tiles.Width / c / (_tiles.Height / r);
-            var bad = missing * 100 + Math.Max(0, c * r - count) * 0.6f + Math.Abs(MathF.Log(shape / 1.7f));
-            if (bad < ugly) (_columns, _rows, ugly) = (c, r, bad);
-        }
+        (_columns, _rows) = Tiling(_tiles, count, Math.Max(54, 74 * U), Math.Max(26, 36 * U), 1.7f);
         _roomPages = (int)Math.Ceiling(count / (float)(_columns * _rows));
     }
 
@@ -94,14 +85,6 @@ internal sealed class HaHomeTemplate(ICanvas host, bool demo) : HaTemplate(host)
         using var shader = SKShader.CreateLinearGradient(new SKPoint(0, _hero.Top), new SKPoint(0, _hero.Bottom), [top, bottom], SKShaderTileMode.Clamp);
         using var paint = new SKPaint { Shader = shader };
         C.DrawRect(_hero, paint);
-    }
-
-    /// <summary>A number from 0 to 1 that always is the same for the same drop, star or cloud.</summary>
-    private static float Noise(int i, int of)
-    {
-        var x = unchecked((uint)(i * 374761393 + of * 668265263));
-        x = unchecked((x ^ (x >> 13)) * 1274126177);
-        return (x ^ (x >> 16)) / (float)uint.MaxValue;
     }
 
     protected override void DrawMoving(int width, int height, double time)
@@ -345,11 +328,9 @@ internal sealed class HaHomeTemplate(ICanvas host, bool demo) : HaTemplate(host)
         }
         if (_home.HasLights) Put("lightbulb", _home.LightsOn.ToString(), _home.LightsOn > 0 ? HaState.Amber : HaState.Gray, right - x);
         if (!_home.HasOpenings) return;
-        if (_home.Open.Count == 0) Put("shield-check", T("Alles zu", "All closed"), HaState.Green, right - x);
-        else
-        {
-            string[] ways = [string.Join(", ", _home.Open), $"{_home.Open.Count} {T("offen", "open")}", _home.Open.Count.ToString()];
-            Put("window-open-variant", ways.FirstOrDefault(t => Measure(t, size) < right - x - side - 4) ?? ways[^1], HaState.Red, right - x);
-        }
+        void PutFirst(string icon, SKColor color, params string[] ways) => Put(icon, ways.FirstOrDefault(t => Measure(t, size) < right - x - side - 4) ?? ways[^1], color, right - x);
+        if (_home.Open.Count > 0) PutFirst("window-open-variant", HaState.Red, string.Join(", ", _home.Open), $"{_home.Open.Count} {T("offen", "open")}", _home.Open.Count.ToString());
+        else if (_home.Silent > 0) PutFirst("shield-alert", HaState.Amber, T($"Zu, {_home.Silent} ohne Meldung", $"Closed, {_home.Silent} not reporting"), T($"Zu ({_home.Silent}?)", $"Closed ({_home.Silent}?)"));
+        else Put("shield-check", T("Alles zu", "All closed"), HaState.Green, right - x);
     }
 }

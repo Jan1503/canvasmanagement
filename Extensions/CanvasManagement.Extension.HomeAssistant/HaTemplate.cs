@@ -16,11 +16,15 @@ internal abstract class HaTemplate(ICanvas host) : IDisposable
     private SKImage? _backImage, _frontImage;
     private double _read = double.NegativeInfinity;
     private int _mark;
+    private string _view = "";
 
     protected ICanvas Host => host;
     protected SKCanvas C { get; private set; } = null!;
     protected HaCardColors Colors { get; private set; }
     protected SKColor Background { get; private set; }
+
+    /// <summary>Which of several things to show, such as a room; empty for all in turn.</summary>
+    public string View { get; set; } = "";
 
     /// <summary>1 on a wall of 384 x 192.</summary>
     protected float U { get; private set; } = 1;
@@ -32,6 +36,10 @@ internal abstract class HaTemplate(ICanvas host) : IDisposable
         "template:home-demo" => new HaHomeTemplate(host, true),
         "template:energy" => new HaEnergyTemplate(host, false),
         "template:energy-demo" => new HaEnergyTemplate(host, true),
+        "template:security" => new HaSecurityTemplate(host, false),
+        "template:security-demo" => new HaSecurityTemplate(host, true),
+        "template:room" => new HaRoomTemplate(host, false),
+        "template:room-demo" => new HaRoomTemplate(host, true),
         _ => null
     };
 
@@ -56,10 +64,11 @@ internal abstract class HaTemplate(ICanvas host) : IDisposable
         }
         U = Math.Min(width / 384f, height / 192f);
         (Colors, Background) = (colors, background);
-        if (time - _read >= 1 || time < _read || _mark == 0)
+        if (time - _read >= 1 || time < _read || _mark == 0 || View != _view)
         {
+            _view = View;
             _read = time;
-            var mark = HashCode.Combine(Read(time, page, use, leaveOut, width, height), page, colors, background, HomeAssistantBridge.Language);
+            var mark = HashCode.Combine(Read(time, page, use, leaveOut, width, height), page, View, colors, background, HomeAssistantBridge.Language);
             if (mark == 0) mark = 1;
             if (mark != _mark)
             {
@@ -117,13 +126,79 @@ internal abstract class HaTemplate(ICanvas host) : IDisposable
         C.DrawRect(x, y, w, h, paint);
     }
 
-    protected static string T(string german, string english) =>
+    protected internal static string T(string german, string english) =>
         HomeAssistantBridge.Language.StartsWith("de", StringComparison.OrdinalIgnoreCase) ? german : english;
+
+    /// <summary>A number from 0 to 1 that always is the same for the same drop, star or cloud.</summary>
+    protected static float Noise(int i, int of)
+    {
+        var x = unchecked((uint)(i * 374761393 + of * 668265263));
+        x = unchecked((x ^ (x >> 13)) * 1274126177);
+        return (x ^ (x >> 16)) / (float)uint.MaxValue;
+    }
 
     protected static string Number(double value, int places)
     {
         var rounded = Math.Round(value, places, MidpointRounding.AwayFromZero);
         return (rounded == 0 ? 0 : rounded).ToString("F" + places, HaState.Culture);
+    }
+
+    /// <summary>Columns and rows in which the most tiles have room, close to the wanted shape.</summary>
+    protected static (int Columns, int Rows) Tiling(SKRect area, int count, float leastWidth, float leastHeight, float wanted)
+    {
+        var (mostColumns, mostRows) = (Math.Max(1, (int)(area.Width / leastWidth)), Math.Max(1, (int)(area.Height / leastHeight)));
+        var (best, ugly) = ((1, 1), float.MaxValue);
+        for (var c = 1; c <= mostColumns; c++)
+        {
+            var r = Math.Min(mostRows, (int)Math.Ceiling(count / (float)c));
+            var missing = Math.Max(0, count - c * r);
+            var shape = area.Width / c / (area.Height / r);
+            var bad = missing * 100 + Math.Max(0, c * r - count) * 0.6f + Math.Abs(MathF.Log(shape / wanted));
+            if (bad < ugly) (best, ugly) = ((c, r), bad);
+        }
+        return best;
+    }
+
+    /// <summary>As many of the tiles as can be read there; they are in the order of their weight.</summary>
+    protected void Tiles(IReadOnlyList<HaTile> tiles, SKRect area)
+    {
+        if (tiles.Count == 0) return;
+        var gap = Math.Max(1, MathF.Round(3 * U));
+        var (columns, rows) = Tiling(area, tiles.Count, Math.Max(62, 92 * U), Math.Max(20, 26 * U), 3.2f);
+        // A few tiles do not have to fill a whole wall.
+        var high = Math.Min(area.Height, rows * Math.Max(40, 66 * U));
+        area = SKRect.Create(area.Left, area.MidY - high / 2, area.Width, high);
+        var (w, h) = ((area.Width + gap) / columns, (area.Height + gap) / rows);
+        var shown = Math.Min(tiles.Count, columns * rows);
+        for (var i = 0; i < shown; i++)
+        {
+            var (column, row) = (i % columns, i / columns);
+            // The last one takes the room that is left in its row.
+            var right = i == shown - 1 ? area.Right : MathF.Round(area.Left + (column + 1) * w - gap);
+            Tile(tiles[i], new SKRect(MathF.Round(area.Left + column * w), MathF.Round(area.Top + row * h), right, MathF.Round(area.Top + (row + 1) * h - gap)));
+        }
+    }
+
+    private void Tile(HaTile tile, SKRect r)
+    {
+        Card(r);
+        if (tile.Alert) Card(r, tile.Color.WithAlpha(70));
+        var edge = Math.Max(1, MathF.Round(2 * U));
+        Rect(r.Left, r.Top + 1, edge, r.Height - 2, tile.Color);
+        var side = Math.Clamp(Math.Min(r.Height * 0.7f, r.Width * 0.24f), 7, 56);
+        Icon(tile.Icon, r.Left + edge * 2 + side / 2 + 1, r.MidY, side, tile.Color);
+        var x = r.Left + edge * 3 + side + 2;
+        var w = r.Right - x - edge;
+        var label = Math.Clamp(r.Height * 0.32f, 6, 26);
+        var value = Math.Clamp(r.Height * 0.46f, 7, 40);
+        var top = r.MidY - (label + value + 1) / 2;
+        // "Doors, windows" are "Doors" if there is no room for more.
+        var name = Measure(tile.Label, Math.Max(6, label * 0.7f)) <= w ? tile.Label : tile.Label.Split(' ', ',', '/')[0];
+        HaText.Draw(C, host, name, Colors.Label, x, top, w, label, Fitting([name], w, label), SKTextAlign.Left, shrinkToWidth: false);
+        // A shorter way to say it before letters get too small to read.
+        var least = Math.Max(7, value * 0.7f);
+        var text = tile.Ways.FirstOrDefault(t => Measure(t, least) <= w) ?? tile.Ways[^1];
+        HaText.Draw(C, host, text, Colors.Value, x, top + label + 1, w, value, Fitting([text], w, value, least), SKTextAlign.Left, shrinkToWidth: false);
     }
 
     private void Free()
@@ -138,6 +213,18 @@ internal abstract class HaTemplate(ICanvas host) : IDisposable
     }
 
     public void Dispose() => Free();
+}
+
+/// <summary>One thing with an icon, what it is and how it is.</summary>
+/// <param name="Alert">Something to look after.</param>
+/// <param name="Ways">How to say it, the longest first.</param>
+internal sealed record HaTile(string Icon, SKColor Color, string Label, bool Alert, params string[] Ways)
+{
+    /// <summary>For comparing, as arrays are only equal to themselves.</summary>
+    public int Mark => HashCode.Combine(Icon, Color, Label, Alert, Ways[0], Ways[^1]);
+
+    /// <summary>All names, or how many there are.</summary>
+    public static string[] Names(IReadOnlyCollection<string> names, string many) => names.Count == 1 ? [names.First()] : [string.Join(", ", names), $"{names.Count} {many}", names.Count.ToString()];
 }
 
 /// <summary>Makes a plan again when Home Assistant was rearranged, and now and then for entities that came since.</summary>
