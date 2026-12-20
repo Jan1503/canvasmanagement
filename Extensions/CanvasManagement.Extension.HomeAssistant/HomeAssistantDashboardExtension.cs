@@ -30,7 +30,7 @@ public class HomeAssistantDashboardExtension : FrameExtension
         DefaultValue = "", Order = 1)]
     public string Dashboard { get; set; } = "";
 
-    [ExtensionParameter("View", "Title, address or number of one view (empty = all in turn)", DefaultValue = "", Order = 2)]
+    [ExtensionParameter("View", "One view: its title, address or number (empty = all in turn)", DefaultValue = "", Order = 2)]
     public string View { get; set; } = "";
 
     [ExtensionParameter("Entities", "Entities to show instead of a dashboard, separated by commas", DefaultValue = "", Order = 3)]
@@ -42,8 +42,8 @@ public class HomeAssistantDashboardExtension : FrameExtension
     [ExtensionParameter("Show Graphs", "Draw the last hours behind the numbers of the entities", DefaultValue = true, Order = 5)]
     public bool ShowGraphs { get; set; } = true;
 
-    [ExtensionParameter("Seconds Per Page", "How long each view stays; what does not fit on the wall goes to further pages",
-        DefaultValue = 15, MinValue = 3, MaxValue = 300, Unit = "s", Order = 6)]
+    [ExtensionParameter("Seconds Per Page", "How long each view or page stays before the next one comes (0 = stay on the first)",
+        DefaultValue = 15, MinValue = 0, MaxValue = 3600, Unit = "s", Order = 6)]
     public int SecondsPerPage { get; set; } = 15;
 
     [ExtensionParameter("Background Color", "Between the cards (alpha 0 for a transparent overlay)", DefaultValue = "#FF000000", Order = 7)]
@@ -84,7 +84,9 @@ public class HomeAssistantDashboardExtension : FrameExtension
     protected override void Render(SKCanvas canvas, int width, int height, float dt)
     {
         Read();
-        if (Time - _turned >= Math.Max(3, SecondsPerPage))
+        if (SecondsPerPage <= 0)
+            _turned = Time;   // only "Next Page" turns
+        else if (Time - _turned >= Math.Max(3, SecondsPerPage))
         {
             _page++;
             _turned = Time;

@@ -29,6 +29,9 @@ public readonly record struct HaSample(DateTime Utc, double Value);
 /// <summary>A dashboard of Home Assistant. The path is empty for the default one.</summary>
 public readonly record struct HaDashboardInfo(string Path, string Title);
 
+/// <summary>A view of a dashboard, with what the parameter View of the extension needs to find it.</summary>
+public readonly record struct HaViewInfo(string Title, string View);
+
 /// <summary>The cards of a dashboard as Home Assistant stores them, or why there are none.</summary>
 /// <param name="Version">Changes with every load.</param>
 public sealed record HaDashboardContent(string? Json, string? Error, int Version);
@@ -92,6 +95,7 @@ public static class HomeAssistantBridge
         Forecasts.Clear();
         Precisions = new Dictionary<string, int>();
         Dashboards = [];
+        DashboardViews = new Dictionary<string, IReadOnlyList<HaViewInfo>>();
     }
 
     /// <summary>An extension asked for something the host has not fetched yet.</summary>
@@ -106,6 +110,9 @@ public static class HomeAssistantBridge
 
     /// <summary>The dashboards there are, for lists to pick from.</summary>
     public static IReadOnlyList<HaDashboardInfo> Dashboards { get; set; } = [];
+
+    /// <summary>The views worth showing by the path of their dashboard; a little later than the list of dashboards.</summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<HaViewInfo>> DashboardViews { get; set; } = new Dictionary<string, IReadOnlyList<HaViewInfo>>();
 
     /// <summary>Language of Home Assistant, such as "de".</summary>
     public static string Language { get; set; } = "en";
