@@ -38,6 +38,12 @@ If you want a look (CRT scanlines, blur, seasonal overlay): start with [docs/FIL
 
 Dated from the public GitHub history. Newest first.
 
+### 2026-12-20 — Dashboards from Home Assistant
+
+![A dashboard with power, a gauge, the weather, a door and a lamp on a 384×192 wall](docs/images/ha-dashboard.png)
+
+**HA Dashboard** shows a dashboard that was made in Home Assistant. It reads the cards and draws them itself in bitmap fonts, so they are sharp on LEDs and cost next to nothing: one look per second, and nothing is drawn if nothing changed. Order, widths and sections come from the dashboard, the size is as large as it fits, and what does not fit goes to further pages. It knows tile, entity, sensor, light, button, heading, entities, glance, gauge, history graph, weather forecast, thermostat, media control, clock and markdown cards, grids, stacks and conditions for visibility. With the parameter `Entities` it arranges a plain list of entities without any dashboard. A host feeds it through `HomeAssistantBridge` (`WantedDashboards`, `SetDashboard`, `SetForecast`).
+
 ### 2026-12-14 — Fireworks as on a photo, and a fire that burns down
 
 ![Fireworks: a bouquet over a lake, the year written with sparklers, a finale, a snowflake, golden willows, a countdown](docs/images/fireworks.png)
@@ -202,7 +208,7 @@ Details, templates and a checklist: [docs/EXTENSIONS.md](docs/EXTENSIONS.md) and
 ## Stock extensions (overview)
 
 Clocks: Analog (14 styles), Digital, Binary, Flip, Word, Tetris Clock.  
-Content: Weather, News Ticker, Now Playing, Home Assistant (sensor, grid, graph, energy, weather, now-playing, climate, waste, **departures**), Advertising, Slideshow, Scroll text, GIF, YouTube, VLC, Trailers, Audio, Network Stream (TPM2.NET), LAV1.  
+Content: Weather, News Ticker, Now Playing, Home Assistant (sensor, grid, graph, energy, weather, now-playing, climate, waste, departures, **dashboard**), Advertising, Slideshow, Scroll text, GIF, YouTube, VLC, Trailers, Audio, Network Stream (TPM2.NET), LAV1.  
 Visuals: Starfield, Night Sky, Day/Night Terminator, Aquarium, Fireplace, Lava Lamp, Plasma, Fireworks, Matrix Rain, Falling Sand, Game of Life, Arena screensaver.  
 Cameras: **House View** (several RTSP/HTTP cameras, lens straightened, cropped, as a moving band or grid; neighbouring cameras joined on its own setup page).  
 Games (original SkiaSharp, 1:1 pixel art, playable from Studio): Pac-Man, Snake, Pong, Space Invaders, Dino Runner, Flappy Bird, **Tetris**, **Pixel Plumber**, **Street Crosser**, **Rainbow Breakout**, **Bubble Pop**, **Bomber Maze**, **Fruit Fall**, **Turbo Kart GP** (Mode-7 kart racer: 8 themed tracks in 2 cups, Grand Prix with points and podium, CPU rivals, items, drift boosts, configurable laps, optional race audio). AutoPilot until the first Studio key; gamepads work via the browser Gamepad API; `KeyboardShortcut` on **Controls** methods.

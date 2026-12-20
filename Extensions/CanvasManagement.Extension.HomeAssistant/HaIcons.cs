@@ -13,10 +13,12 @@ internal static class HaIcons
     {
         // Prefer the real Material Design Icons glyph when the font asset is present and the icon box is large
         // enough to read; otherwise fall back to the bold hand-drawn set (always available, fully offline).
-        if (size >= 12f && MdiFont.TryDraw(c, ResolveMdiName(mdiName, deviceClass, domain), cx, cy, size, color))
+        // A small glyph still says more than the dot that stands for an icon the drawn set does not have.
+        var key = MapKey(mdiName, deviceClass, domain);
+        if (size >= (key == "generic" ? 7f : 12f) && MdiFont.TryDraw(c, ResolveMdiName(mdiName, deviceClass, domain), cx, cy, size, color))
             return;
 
-        DrawKey(c, MapKey(mdiName, deviceClass, domain), cx, cy, size, color);
+        DrawKey(c, key, cx, cy, size, color);
     }
 
     private static void DrawKey(SKCanvas c, string key, float cx, float cy, float size, SKColor color)

@@ -26,6 +26,16 @@ public readonly record struct HaNotification(
 /// <summary>A single numeric history sample for an entity.</summary>
 public readonly record struct HaSample(DateTime Utc, double Value);
 
+/// <summary>A dashboard of Home Assistant. The path is empty for the default one.</summary>
+public readonly record struct HaDashboardInfo(string Path, string Title);
+
+/// <summary>The cards of a dashboard as Home Assistant stores them, or why there are none.</summary>
+/// <param name="Version">Changes with every load.</param>
+public sealed record HaDashboardContent(string? Json, string? Error, int Version);
+
+/// <summary>What the weather will be at a time (a day or an hour).</summary>
+public readonly record struct HaForecast(DateTime Utc, string Condition, double? Temperature, double? Low);
+
 /// <summary>
 ///     In-process bridge between the host's Home Assistant connection (verpixeld) and extensions loaded as
 ///     plugins. The host keeps this populated from its WebSocket connection; extensions only read it, so the
@@ -43,7 +53,8 @@ public static class HomeAssistantBridge
     private static readonly ConcurrentDictionary<string, List<HaSample>> History =
         new(StringComparer.OrdinalIgnoreCase);
 
-    private static readonly ConcurrentDictionary<string, byte> Watched = new(StringComparer.OrdinalIgnoreCase);
+    // Value: how many hours the graphs want to see.
+    private static readonly ConcurrentDictionary<string, int> Watched = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, byte> Seeded = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>True once the host has authenticated and received an initial state snapshot.</summary>
@@ -77,7 +88,65 @@ public static class HomeAssistantBridge
         Watched.Clear();
         Seeded.Clear();
         Extra.Clear();
+        DashboardContents.Clear();
+        Forecasts.Clear();
+        Precisions = new Dictionary<string, int>();
+        Dashboards = [];
     }
+
+    /// <summary>An extension asked for something the host has not fetched yet.</summary>
+    public static event Action? Requested;
+
+    // ── Dashboards ───────────────────────────────────────────────────────────
+
+    private static readonly ConcurrentDictionary<string, HaDashboardContent?> DashboardContents =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private static int _dashboardVersion;
+
+    /// <summary>The dashboards there are, for lists to pick from.</summary>
+    public static IReadOnlyList<HaDashboardInfo> Dashboards { get; set; } = [];
+
+    /// <summary>Language of Home Assistant, such as "de".</summary>
+    public static string Language { get; set; } = "en";
+
+    /// <summary>Decimals by entity, as set (or suggested) in Home Assistant.</summary>
+    public static IReadOnlyDictionary<string, int> Precisions { get; set; } = new Dictionary<string, int>();
+
+    /// <summary>The cards of a dashboard; null until the host has fetched them (asking makes it do so).</summary>
+    public static HaDashboardContent? Dashboard(string path)
+    {
+        if (DashboardContents.TryGetValue(path, out var content)) return content;
+        if (DashboardContents.TryAdd(path, null)) Requested?.Invoke();
+        return null;
+    }
+
+    /// <summary>The dashboards extensions asked for.</summary>
+    public static IReadOnlyList<string> WantedDashboards() => DashboardContents.Keys.ToArray();
+
+    public static void SetDashboard(string path, string? json, string? error = null) =>
+        DashboardContents[path] = new HaDashboardContent(json, error, Interlocked.Increment(ref _dashboardVersion));
+
+    // ── Weather forecasts ────────────────────────────────────────────────────
+
+    private static readonly ConcurrentDictionary<(string Entity, string Type), (DateTime Asked, IReadOnlyList<HaForecast> Items)>
+        Forecasts = new();
+
+    /// <summary>The forecast ("daily", "hourly" or "twice_daily"); empty until the host has fetched it.</summary>
+    public static IReadOnlyList<HaForecast> Forecast(string entityId, string type)
+    {
+        var isNew = !Forecasts.ContainsKey((entityId, type));
+        var items = Forecasts.AddOrUpdate((entityId, type), _ => (DateTime.UtcNow, []), (_, old) => (DateTime.UtcNow, old.Items)).Items;
+        if (isNew) Requested?.Invoke();
+        return items;
+    }
+
+    /// <summary>Forecasts something on the wall has asked for in the last minutes.</summary>
+    public static IReadOnlyList<(string Entity, string Type)> WantedForecasts() =>
+        Forecasts.Where(f => DateTime.UtcNow - f.Value.Asked < TimeSpan.FromMinutes(5)).Select(f => f.Key).ToArray();
+
+    public static void SetForecast(string entityId, string type, IReadOnlyList<HaForecast> items) =>
+        Forecasts.AddOrUpdate((entityId, type), _ => (DateTime.UtcNow, items), (_, old) => (old.Asked, items));
 
     /// <summary>Raised when a persistent notification should appear on the wall.</summary>
     public static event Action<HaNotification>? Notification;
@@ -121,10 +190,18 @@ public static class HomeAssistantBridge
     // ── Numeric history ──────────────────────────────────────────────────────
 
     /// <summary>Registers interest in an entity's history (called by graph/sparkline extensions each render).</summary>
-    public static void RequestHistory(string entityId)
+    /// <param name="hours">How far back; the longest of all graphs of this entity counts.</param>
+    public static void RequestHistory(string entityId, int hours = 6)
     {
-        if (!string.IsNullOrWhiteSpace(entityId)) Watched[entityId] = 1;
+        if (string.IsNullOrWhiteSpace(entityId)) return;
+        if (Watched.TryGetValue(entityId, out var has) && has >= hours) return;
+        Watched[entityId] = hours;
+        Seeded.TryRemove(entityId, out _);
+        Requested?.Invoke();
     }
+
+    /// <summary>The hours the graphs of an entity show.</summary>
+    public static int HistoryHours(string entityId) => Watched.GetValueOrDefault(entityId, 6);
 
     public static bool IsWatched(string entityId)
     {
@@ -151,7 +228,7 @@ public static class HomeAssistantBridge
         {
             if (list.Count > 0 && utc <= list[^1].Utc) utc = list[^1].Utc.AddMilliseconds(1);
             list.Add(new HaSample(utc, value));
-            if (list.Count > MaxHistoryPoints) list.RemoveRange(0, list.Count - MaxHistoryPoints);
+            if (list.Count > MaxHistoryPoints) Thin(entityId, list);
         }
     }
 
@@ -163,10 +240,24 @@ public static class HomeAssistantBridge
         lock (list)
         {
             var merged = samples.Concat(list).OrderBy(s => s.Utc).ToList();
-            if (merged.Count > MaxHistoryPoints) merged.RemoveRange(0, merged.Count - MaxHistoryPoints);
             list.Clear();
             list.AddRange(merged);
+            if (list.Count > MaxHistoryPoints) Thin(entityId, list);
         }
+    }
+
+    /// <summary>
+    ///     A sensor that reports every second fills the list within minutes. Dropping the oldest would leave a graph
+    ///     of hours with those minutes only, so every stretch of time keeps its last value instead.
+    /// </summary>
+    private static void Thin(string entityId, List<HaSample> list)
+    {
+        var end = list[^1].Utc;
+        var start = end.AddHours(-HistoryHours(entityId));
+        var step = (end - start) / (MaxHistoryPoints / 2);
+        var kept = list.Where(s => s.Utc >= start).GroupBy(s => (s.Utc - start).Ticks / step.Ticks).Select(g => g.Last()).ToList();
+        list.Clear();
+        list.AddRange(kept);
     }
 
     public static HaSample[] GetHistory(string entityId)
