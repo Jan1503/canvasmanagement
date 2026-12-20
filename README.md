@@ -44,6 +44,10 @@ Dated from the public GitHub history. Newest first.
 
 **HA Dashboard** shows a dashboard that was made in Home Assistant. It reads the cards and draws them itself in bitmap fonts, so they are sharp on LEDs and cost next to nothing: one look per second, and nothing is drawn if nothing changed. Order, widths and sections come from the dashboard, the size is as large as it fits, and what does not fit goes to further pages. Views of nothing but cards it cannot draw are left out. One view can be picked, and turning the pages can be slow or off (`Seconds Per Page` = 0). It knows tile, entity, sensor, light, button, heading, entities, glance, gauge, history graph, weather forecast, thermostat, media control, clock and markdown cards, grids, stacks and conditions for visibility. With the parameter `Entities` it arranges a plain list of entities without any dashboard. A host feeds it through `HomeAssistantBridge` (`WantedDashboards`, `SetDashboard`, `SetForecast`).
 
+![The automatic dashboards Home and Energy](docs/images/ha-templates.png)
+
+Two dashboards make themselves: `template:home` (clock, weather with a moving sky, rooms, what is open or on) and `template:energy` (a stream of dots from grid, sun and battery through the house to what uses the power, and the hours of today). They pick the entities: the sensor of the air in a room, not the chip of a plug; the power beside the energy counter of a device. `template:home-demo` and `template:energy-demo` show made-up values and need no Home Assistant, so a new wall has something to show at once. The host supplies `Rooms`, `Places`, `Energy` and `EnergyHours`.
+
 ### 2026-12-14 — Fireworks as on a photo, and a fire that burns down
 
 ![Fireworks: a bouquet over a lake, the year written with sparklers, a finale, a snowflake, golden willows, a countdown](docs/images/fireworks.png)

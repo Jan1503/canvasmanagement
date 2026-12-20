@@ -39,6 +39,30 @@ public sealed record HaDashboardContent(string? Json, string? Error, int Version
 /// <summary>What the weather will be at a time (a day or an hour).</summary>
 public readonly record struct HaForecast(DateTime Utc, string Condition, double? Temperature, double? Low);
 
+/// <summary>A room (area) of the house. The sensors are those its settings in Home Assistant name.</summary>
+/// <param name="Level">Number of the floor, 0 for the ground floor; null when the room is on none.</param>
+public sealed record HaRoom(string Id, string Name, int? Level, string? TemperatureEntity = null, string? HumidityEntity = null);
+
+/// <summary>Where an entity belongs: its room and its device.</summary>
+/// <param name="Auxiliary">For settings and diagnosis rather than for people.</param>
+public readonly record struct HaPlace(string? RoomId, string? DeviceId, bool Auxiliary);
+
+/// <summary>
+///     Something that takes or gives energy, as the energy dashboard of Home Assistant has it. Energy is named by
+///     statistics (kWh), power by entities; <see cref="Rate" /> is positive towards the house.
+/// </summary>
+/// <param name="Rate">One sensor for both directions.</param>
+/// <param name="RateFrom">Power towards the house where each direction has a sensor of its own, as <paramref name="RateTo" /> away from it.</param>
+public sealed record HaEnergyPart(string? EnergyFrom, string? EnergyTo = null, string? Rate = null, bool Inverted = false,
+    string? RateFrom = null, string? RateTo = null, string? Charge = null, string? Name = null);
+
+/// <summary>What the energy dashboard of Home Assistant is made of.</summary>
+public sealed record HaEnergy(IReadOnlyList<HaEnergyPart> Grid, IReadOnlyList<HaEnergyPart> Solar, IReadOnlyList<HaEnergyPart> Battery,
+    IReadOnlyList<HaEnergyPart> Devices)
+{
+    public static readonly HaEnergy None = new([], [], [], []);
+}
+
 /// <summary>
 ///     In-process bridge between the host's Home Assistant connection (verpixeld) and extensions loaded as
 ///     plugins. The host keeps this populated from its WebSocket connection; extensions only read it, so the
@@ -96,6 +120,11 @@ public static class HomeAssistantBridge
         Precisions = new Dictionary<string, int>();
         Dashboards = [];
         DashboardViews = new Dictionary<string, IReadOnlyList<HaViewInfo>>();
+        Rooms = [];
+        Places = new Dictionary<string, HaPlace>();
+        Energy = null;
+        EnergyHours = new Dictionary<string, double[]>();
+        _energyWanted = default;
     }
 
     /// <summary>An extension asked for something the host has not fetched yet.</summary>
@@ -110,6 +139,20 @@ public static class HomeAssistantBridge
 
     /// <summary>The dashboards there are, for lists to pick from.</summary>
     public static IReadOnlyList<HaDashboardInfo> Dashboards { get; set; } = [];
+
+    /// <summary>
+    ///     Dashboards nobody has to make: they find rooms, weather and energy in Home Assistant by themselves. Those
+    ///     with made-up values are there without Home Assistant too.
+    /// </summary>
+    public static IReadOnlyList<HaDashboardInfo> ReadyMade()
+    {
+        var german = Language.StartsWith("de", StringComparison.OrdinalIgnoreCase);
+        var (home, energy) = german ? ("Zuhause", "Energie") : ("Home", "Energy");
+        HaDashboardInfo[] demo = [new("template:home-demo", $"{home} (Demo)"), new("template:energy-demo", $"{energy} (Demo)")];
+        return Connected
+            ? [new("template:home", german ? "Zuhause (automatisch)" : "Home (automatic)"), new("template:energy", german ? "Energie (automatisch)" : "Energy (automatic)"), .. demo]
+            : demo;
+    }
 
     /// <summary>The views worth showing by the path of their dashboard; a little later than the list of dashboards.</summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<HaViewInfo>> DashboardViews { get; set; } = new Dictionary<string, IReadOnlyList<HaViewInfo>>();
@@ -133,6 +176,31 @@ public static class HomeAssistantBridge
 
     public static void SetDashboard(string path, string? json, string? error = null) =>
         DashboardContents[path] = new HaDashboardContent(json, error, Interlocked.Increment(ref _dashboardVersion));
+
+    // ── The house ────────────────────────────────────────────────────────────
+
+    private static DateTime _energyWanted;
+
+    public static IReadOnlyList<HaRoom> Rooms { get; set; } = [];
+
+    /// <summary>Room and device by entity; without those that are hidden or disabled in Home Assistant.</summary>
+    public static IReadOnlyDictionary<string, HaPlace> Places { get; set; } = new Dictionary<string, HaPlace>();
+
+    /// <summary>The energy dashboard; null until the host has read it, which it does after <see cref="WantEnergy" />.</summary>
+    public static HaEnergy? Energy { get; set; }
+
+    /// <summary>kWh of today by statistic, for each of the 24 hours (local time).</summary>
+    public static IReadOnlyDictionary<string, double[]> EnergyHours { get; set; } = new Dictionary<string, double[]>();
+
+    /// <summary>Something on the wall shows energy; call it again now and then, or the host stops reading it.</summary>
+    public static void WantEnergy()
+    {
+        var isNew = !EnergyWanted;
+        _energyWanted = DateTime.UtcNow;
+        if (isNew) Requested?.Invoke();
+    }
+
+    public static bool EnergyWanted => DateTime.UtcNow - _energyWanted < TimeSpan.FromMinutes(2);
 
     // ── Weather forecasts ────────────────────────────────────────────────────
 

@@ -21,12 +21,16 @@ public class HomeAssistantDashboardExtension : FrameExtension
     private int _drawn;
     private double _turned;
     private int _page;
+    private HaTemplate? _template;
+    private string _templatePath = "";
+    private (string Use, string LeaveOut) _listsFrom = ("", "");
+    private IReadOnlySet<string> _use = new HashSet<string>(), _leaveOut = new HashSet<string>();
 
     internal HomeAssistantDashboardExtension(ICanvas canvas) : base(canvas)
     {
     }
 
-    [ExtensionParameter("Dashboard", "Address of the dashboard in Home Assistant, such as dashboard-wall (empty = the default one)",
+    [ExtensionParameter("Dashboard", "Address of the dashboard in Home Assistant, such as dashboard-wall (empty = the default one). template:home and template:energy make themselves; with -demo behind they show made-up values",
         DefaultValue = "", Order = 1)]
     public string Dashboard { get; set; } = "";
 
@@ -58,8 +62,18 @@ public class HomeAssistantDashboardExtension : FrameExtension
     [ExtensionParameter("Value Color", "Values and headings", DefaultValue = "#FFFFFFFF", Order = 10)]
     public SKColor ValueColor { get; set; } = SKColors.White;
 
+    [ExtensionParameter("Use Entities", "For the automatic dashboards: these count more than what they would find, separated by commas", DefaultValue = "", Order = 11)]
+    public string UseEntities { get; set; } = "";
+
+    [ExtensionParameter("Leave Out Entities", "For the automatic dashboards: never show these, separated by commas", DefaultValue = "", Order = 12)]
+    public string LeaveOutEntities { get; set; } = "";
+
     public override string Name => "HA Dashboard";
-    protected override double FrameIntervalMs => 1000;
+
+    /// <summary>The automatic dashboards move; cards only change when a value does.</summary>
+    protected override double FrameIntervalMs => TemplateWanted ? 40 : 1000;
+
+    private bool TemplateWanted => string.IsNullOrWhiteSpace(Entities) && Dashboard.TrimStart().StartsWith("template:", StringComparison.OrdinalIgnoreCase);
 
     [ExtensionMethod("Next Page", "Show the next page now")]
     public void NextPage()
@@ -79,11 +93,17 @@ public class HomeAssistantDashboardExtension : FrameExtension
         _source = null;
     }
 
+    protected override void OnStop()
+    {
+        _template?.Dispose();
+        _template = null;
+        _templatePath = "";
+    }
+
     protected override void OnResize(int width, int height) => _drawn = 0;
 
     protected override void Render(SKCanvas canvas, int width, int height, float dt)
     {
-        Read();
         if (SecondsPerPage <= 0)
             _turned = Time;   // only "Next Page" turns
         else if (Time - _turned >= Math.Max(3, SecondsPerPage))
@@ -92,12 +112,46 @@ public class HomeAssistantDashboardExtension : FrameExtension
             _turned = Time;
         }
 
+        if (TemplateWanted)
+        {
+            DrawTemplate(canvas, width, height, Time);
+            _drawn = 0;
+            return;
+        }
+
+        Read();
         // The picture stays in the back buffer, so a second in which nothing changed costs nothing.
         var mark = Mark(width, height);
         if (mark == _drawn) return;
         Draw(canvas, width, height);
         _drawn = mark;
     }
+
+    internal void DrawTemplate(SKCanvas canvas, int width, int height, double time)
+    {
+        var path = PathOf(Dashboard);
+        if (path != _templatePath)
+        {
+            _template?.Dispose();
+            _template = HaTemplate.Of(path, Canvas);
+            _templatePath = path;
+        }
+        if (_template == null)
+        {
+            canvas.Clear(BackgroundColor);
+            HaText.Draw(canvas, Canvas, $"No dashboard \"{path}\"", SKColors.Gray, 2, 0, width - 4, height, Math.Clamp(height * 0.12f, 6, 20));
+            return;
+        }
+        if (_listsFrom != (UseEntities, LeaveOutEntities))
+        {
+            _listsFrom = (UseEntities, LeaveOutEntities);
+            (_use, _leaveOut) = (Ids(UseEntities).ToHashSet(StringComparer.OrdinalIgnoreCase), Ids(LeaveOutEntities).ToHashSet(StringComparer.OrdinalIgnoreCase));
+        }
+        _template.Draw(canvas, width, height, time, _page, new HaCardColors(CardColor, LabelColor, ValueColor), BackgroundColor, _use, _leaveOut);
+    }
+
+    private static string[] Ids(string list) =>
+        list.Split([',', ';', ' ', '\n', '[', ']', '"'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     /// <summary>Takes the cards again when they, or what is to be shown, changed.</summary>
     private void Read()
@@ -149,8 +203,7 @@ public class HomeAssistantDashboardExtension : FrameExtension
 
     internal static HaView OfEntities(string list, string title, bool graphs)
     {
-        var ids = list.Split([',', ';', ' ', '\n', '[', ']', '"'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var tiles = ids.Select(id => HaCard.ForEntity(id, graphs && HaState.DomainOf(id) is "sensor" or "number" or "input_number")).ToArray();
+        var tiles = Ids(list).Select(id => HaCard.ForEntity(id, graphs && HaState.DomainOf(id) is "sensor" or "number" or "input_number")).ToArray();
         return new HaView(title, null, 8, false, tiles);
     }
 
