@@ -16,7 +16,7 @@ internal abstract class HaTemplate(ICanvas host) : IDisposable
     private SKImage? _backImage, _frontImage;
     private double _read = double.NegativeInfinity;
     private int _mark;
-    private string _view = "";
+    private string _view = "", _part = "";
 
     protected ICanvas Host => host;
     protected SKCanvas C { get; private set; } = null!;
@@ -25,6 +25,9 @@ internal abstract class HaTemplate(ICanvas host) : IDisposable
 
     /// <summary>Which of several things to show, such as a room; empty for all in turn.</summary>
     public string View { get; set; } = "";
+
+    /// <summary>Only one part, such as the sky of home; empty for the whole.</summary>
+    public string Part { get; set; } = "";
 
     /// <summary>1 on a wall of 384 x 192.</summary>
     protected float U { get; private set; } = 1;
@@ -64,11 +67,11 @@ internal abstract class HaTemplate(ICanvas host) : IDisposable
         }
         U = Math.Min(width / 384f, height / 192f);
         (Colors, Background) = (colors, background);
-        if (time - _read >= 1 || time < _read || _mark == 0 || View != _view)
+        if (time - _read >= 1 || time < _read || _mark == 0 || View != _view || Part != _part)
         {
-            _view = View;
+            (_view, _part) = (View, Part);
             _read = time;
-            var mark = HashCode.Combine(Read(time, page, use, leaveOut, width, height), page, View, colors, background, HomeAssistantBridge.Language);
+            var mark = HashCode.Combine(Read(time, page, use, leaveOut, width, height), page, View, Part, colors, background, HomeAssistantBridge.Language);
             if (mark == 0) mark = 1;
             if (mark != _mark)
             {

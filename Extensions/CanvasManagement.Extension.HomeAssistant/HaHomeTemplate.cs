@@ -32,9 +32,12 @@ internal sealed class HaHomeTemplate(ICanvas host, bool demo) : HaTemplate(host)
     {
         var gap = Math.Max(1, MathF.Round(3 * U));
         // On a small wall the sky and the rooms take turns.
-        _small = w < 190 && h < 190 || h < 60 || w < 100;
+        var (sky, rooms) = (Part == "sky", Part == "rooms");
+        _small = !sky && !rooms && (w < 190 && h < 190 || h < 60 || w < 100);
         var whole = new SKRect(0, 0, w, h);
-        if (_small || _home.Rooms.Count == 0) (_hero, _tiles) = (whole, whole);
+        if (sky) (_hero, _tiles) = (whole, SKRect.Empty);
+        else if (rooms) (_hero, _tiles) = (SKRect.Empty, whole);
+        else if (_small || _home.Rooms.Count == 0) (_hero, _tiles) = (whole, whole);
         else if (w >= h * 1.2f)
         {
             _hero = new SKRect(0, 0, MathF.Round(w * 0.38f), h);
@@ -46,7 +49,7 @@ internal sealed class HaHomeTemplate(ICanvas host, bool demo) : HaTemplate(host)
             _tiles = new SKRect(0, _hero.Bottom + gap, w, h);
         }
         var line = Math.Clamp(MathF.Round(h * 0.1f), 8, 36);
-        _line = _small || _home.Rooms.Count == 0 ? SKRect.Empty : new SKRect(_tiles.Left, _tiles.Bottom - line, _tiles.Right, _tiles.Bottom);
+        _line = sky || _small || _home.Rooms.Count == 0 ? SKRect.Empty : new SKRect(_tiles.Left, _tiles.Bottom - line, _tiles.Right, _tiles.Bottom);
         if (!_line.IsEmpty) _tiles.Bottom = _line.Top - gap;
 
         // As many tiles as can be read; the biggest if there are few rooms.
@@ -55,7 +58,7 @@ internal sealed class HaHomeTemplate(ICanvas host, bool demo) : HaTemplate(host)
         _roomPages = (int)Math.Ceiling(count / (float)(_columns * _rows));
     }
 
-    private bool ShowsHero => !_small || _page == 0;
+    private bool ShowsHero => !_hero.IsEmpty && (!_small || _page == 0);
 
     // ── Sky ───────────────────────────────────────────────────────────────────
 
@@ -174,7 +177,7 @@ internal sealed class HaHomeTemplate(ICanvas host, bool demo) : HaTemplate(host)
     protected override void DrawFront(int width, int height)
     {
         if (ShowsHero) Hero();
-        if (_home.Rooms.Count > 0 && (!_small || _page > 0))
+        if (_home.Rooms.Count > 0 && !_tiles.IsEmpty && (!_small || _page > 0))
         {
             var first = (_small ? _page - 1 : _page) * _columns * _rows;
             var gap = Math.Max(1, MathF.Round(3 * U));

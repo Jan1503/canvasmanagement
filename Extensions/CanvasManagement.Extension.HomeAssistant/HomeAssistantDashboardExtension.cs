@@ -26,6 +26,29 @@ public class HomeAssistantDashboardExtension : FrameExtension
     private (string Use, string LeaveOut) _listsFrom = ("", "");
     private IReadOnlySet<string> _use = new HashSet<string>(), _leaveOut = new HashSet<string>();
 
+    // What stands still on a page with custom:verpixeld- cards, and those cards, which move.
+    private SKBitmap? _still;
+    private readonly List<(string Key, HaPlaced Placed)> _moving = [];
+    private readonly Dictionary<string, MovingCard> _movingCards = [];
+
+    internal int MovingCount => _moving.Count;
+
+    private sealed class MovingCard : IDisposable
+    {
+        public required HaTemplate Template { get; init; }
+        public required IReadOnlySet<string> Use { get; init; }
+        public required IReadOnlySet<string> LeaveOut { get; init; }
+        public SKBitmap? Bitmap;
+        public SKCanvas? Canvas;
+
+        public void Dispose()
+        {
+            Template.Dispose();
+            Canvas?.Dispose();
+            Bitmap?.Dispose();
+        }
+    }
+
     internal HomeAssistantDashboardExtension(ICanvas canvas) : base(canvas)
     {
     }
@@ -71,7 +94,7 @@ public class HomeAssistantDashboardExtension : FrameExtension
     public override string Name => "HA Dashboard";
 
     /// <summary>The automatic dashboards move; cards only change when a value does.</summary>
-    protected override double FrameIntervalMs => TemplateWanted ? 40 : 1000;
+    protected override double FrameIntervalMs => TemplateWanted || _moving.Count > 0 ? 40 : 1000;
 
     private bool TemplateWanted => string.IsNullOrWhiteSpace(Entities) && Dashboard.TrimStart().StartsWith("template:", StringComparison.OrdinalIgnoreCase);
 
@@ -98,6 +121,11 @@ public class HomeAssistantDashboardExtension : FrameExtension
         _template?.Dispose();
         _template = null;
         _templatePath = "";
+        foreach (var card in _movingCards.Values) card.Dispose();
+        _movingCards.Clear();
+        _moving.Clear();
+        _still?.Dispose();
+        _still = null;
     }
 
     protected override void OnResize(int width, int height) => _drawn = 0;
@@ -122,10 +150,82 @@ public class HomeAssistantDashboardExtension : FrameExtension
         Read();
         // The picture stays in the back buffer, so a second in which nothing changed costs nothing.
         var mark = Mark(width, height);
-        if (mark == _drawn) return;
-        Draw(canvas, width, height);
-        _drawn = mark;
+        if (mark != _drawn)
+        {
+            _drawn = mark;
+            if (_still == null || _still.Width != width || _still.Height != height)
+            {
+                _still?.Dispose();
+                _still = new SKBitmap(width, height);
+            }
+            using (var still = new SKCanvas(_still)) DrawStill(still, width, height);
+        }
+        else if (_moving.Count == 0) return;
+
+        // Cards that move are drawn on what stands still in every frame.
+        using var copy = new SKPaint { BlendMode = SKBlendMode.Src };
+        canvas.DrawBitmap(_still, 0, 0, copy);
+        DrawMoving(canvas, Time);
     }
+
+    /// <summary>The automatic dashboards (or parts of them) on custom:verpixeld- cards, each in its own picture.</summary>
+    private void DrawMoving(SKCanvas canvas, double time)
+    {
+        var colors = new HaCardColors(CardColor, LabelColor, ValueColor);
+        foreach (var (key, (card, r)) in _moving)
+        {
+            var (w, h) = ((int)r.Width, (int)r.Height);
+            if (w < 8 || h < 8 || !_movingCards.TryGetValue(key, out var moving)) continue;
+            if (moving.Bitmap == null || moving.Bitmap.Width != w || moving.Bitmap.Height != h)
+            {
+                moving.Canvas?.Dispose();
+                moving.Bitmap?.Dispose();
+                moving.Bitmap = new SKBitmap(w, h);
+                moving.Canvas = new SKCanvas(moving.Bitmap);
+            }
+            moving.Template.View = (card.Json.Text("area") ?? card.Json.Text("view") ?? "").Trim();
+            moving.Template.Part = (card.Json.Text("show") ?? "").Trim().ToLowerInvariant();
+            moving.Template.Draw(moving.Canvas!, w, h, time, _page, colors, BackgroundColor, moving.Use, moving.LeaveOut);
+            var saved = canvas.Save();
+            var corner = Math.Clamp(Math.Min(r.Width, r.Height) / 12, 1, 8);
+            canvas.ClipRoundRect(new SKRoundRect(r, corner, corner), antialias: true);
+            canvas.DrawBitmap(moving.Bitmap, r.Left, r.Top);
+            canvas.RestoreToCount(saved);
+        }
+    }
+
+    /// <summary>Keeps one automatic dashboard for every custom:verpixeld- card of the page, and lets go of the others.</summary>
+    private void TakeMoving(IEnumerable<HaPlaced> page, float top)
+    {
+        _moving.Clear();
+        foreach (var placed in page.Where(p => p.Card.Kind == HaCardKind.Verpixeld))
+        {
+            var json = placed.Card.Json;
+            var key = json.GetRawText() + "#" + _moving.Count(m => m.Key.StartsWith(json.GetRawText() + "#", StringComparison.Ordinal));
+            if (!_movingCards.ContainsKey(key) && HaCard.VerpixeldPath(json.Text("type")![7..], json) is { } path && HaTemplate.Of(path, Canvas) is { } template)
+                _movingCards[key] = new MovingCard
+                {
+                    Template = template,
+                    Use = IdsOf(json.Get("use")).ToHashSet(StringComparer.OrdinalIgnoreCase),
+                    LeaveOut = IdsOf(json.Get("leave_out")).ToHashSet(StringComparer.OrdinalIgnoreCase)
+                };
+            var r = placed.Rect;
+            _moving.Add((key, placed with { Rect = new SKRect(r.Left, r.Top + top, r.Right, r.Bottom + top) }));
+        }
+        foreach (var gone in _movingCards.Keys.Except(_moving.Select(m => m.Key)).ToArray())
+        {
+            _movingCards[gone].Dispose();
+            _movingCards.Remove(gone);
+        }
+    }
+
+    /// <summary>A list of entities is a list, or a text with commas.</summary>
+    private static IEnumerable<string> IdsOf(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.Array => value.EnumerateArray().Where(v => v.ValueKind == JsonValueKind.String).SelectMany(v => Ids(v.GetString()!)),
+        JsonValueKind.String => Ids(value.GetString()!),
+        _ => []
+    };
 
     internal void DrawTemplate(SKCanvas canvas, int width, int height, double time)
     {
@@ -238,7 +338,14 @@ public class HomeAssistantDashboardExtension : FrameExtension
         return good.Count > 0 ? good : pages;
     }
 
+    /// <summary>The whole picture of now, the cards that move included.</summary>
     internal void Draw(SKCanvas canvas, int width, int height)
+    {
+        DrawStill(canvas, width, height);
+        DrawMoving(canvas, Time);
+    }
+
+    private void DrawStill(SKCanvas canvas, int width, int height)
     {
         Read();
         canvas.Clear(BackgroundColor);
@@ -247,6 +354,7 @@ public class HomeAssistantDashboardExtension : FrameExtension
         var pages = WithContent(_views.SelectMany(v => HaDashboardLayout.Pages(v, width, height - (int)top)).ToList());
         if (pages.Count == 0)
         {
+            TakeMoving([], 0);
             var text = _problem ?? (HomeAssistantBridge.Connected ? _views.Count > 0 ? "" : "Loading the dashboard…" : "Home Assistant is not connected");
             HaText.Draw(canvas, Canvas, text, SKColors.Gray, 2, 0, width - 4, height, Math.Clamp(height * 0.12f, 6, 20));
             return;
@@ -254,7 +362,9 @@ public class HomeAssistantDashboardExtension : FrameExtension
 
         var painter = new HaCardPainter(Canvas, new HaCardColors(CardColor, LabelColor, ValueColor));
         if (top > 0) HaText.Draw(canvas, Canvas, heading, ValueColor, 2, 0, width - 4, top - 1, top - 1, SKTextAlign.Left);
+        var page = pages[_page % pages.Count];
+        TakeMoving(page, top);
         canvas.Translate(0, top);
-        foreach (var card in pages[_page % pages.Count]) painter.Draw(canvas, card);
+        foreach (var card in page) painter.Draw(canvas, card);
     }
 }

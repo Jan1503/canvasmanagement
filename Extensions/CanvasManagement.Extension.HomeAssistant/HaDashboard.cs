@@ -122,7 +122,7 @@ internal sealed record HaCardEntity(string Id, JsonElement Options)
 }
 
 /// <summary>What a card looks like on the wall.</summary>
-internal enum HaCardKind { Group, Tile, Button, Heading, Entities, Glance, Gauge, Graph, Weather, Thermostat, Media, Clock, Text, Unknown }
+internal enum HaCardKind { Group, Tile, Button, Heading, Entities, Glance, Gauge, Graph, Weather, Thermostat, Media, Clock, Text, Verpixeld, Unknown }
 
 /// <summary>A card, or a group of cards that flow in rows of <see cref="Columns" /> columns.</summary>
 internal sealed class HaCard
@@ -255,6 +255,8 @@ internal sealed class HaCard
             case "markdown": return HaCardKind.Text;
         }
         if (!custom) return HaCardKind.Unknown;
+        // The automatic dashboards, or a part of one, as a card.
+        if (VerpixeldPath(type, json) != null) return HaCardKind.Verpixeld;
 
         // Cards from HACS look different, but what they show is an entity or several.
         var entity = json.Text("entity") ?? "";
@@ -270,6 +272,11 @@ internal sealed class HaCard
             _ => HaCardKind.Tile
         };
     }
+
+    /// <summary>The address of the automatic dashboard a custom:verpixeld- card draws, such as template:room-demo.</summary>
+    public static string? VerpixeldPath(string type, JsonElement json) =>
+        type.StartsWith("verpixeld-", StringComparison.Ordinal) && type[10..] is "home" or "energy" or "security" or "room" && json.ValueKind == JsonValueKind.Object
+            ? "template:" + type[10..] + (json.Flag("demo") ? "-demo" : "") : null;
 
     public bool HasGraph => Kind == HaCardKind.Tile &&
         (Json.Text("graph") == "line" || Json.Items("features").Any(f => f.Text("type") is "trend-graph" or "history-chart"));
@@ -288,6 +295,7 @@ internal sealed class HaCard
         HaCardKind.Media => 1.8f,
         HaCardKind.Clock => json.Text("clock_size") switch { "large" => 2.4f, "medium" => 2, _ => 1.5f },
         HaCardKind.Text => Math.Max(0.8f, (json.Text("content") ?? "").Split('\n').Length * 0.45f),
+        HaCardKind.Verpixeld => json.Text("show") is { } part ? part is "events" or "shield" or "warmth" ? 3 : 4 : json.Text("type") == "custom:verpixeld-room" ? 4 : 6,
         _ => 1
     };
 

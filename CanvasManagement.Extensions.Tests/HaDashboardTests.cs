@@ -178,6 +178,41 @@ public sealed class HaDashboardTests : IDisposable
         }
     }
 
+    internal const string Made = """
+        {"views":[{"title":"Wall","sections":[
+          {"cards":[{"type":"custom:verpixeld-home","show":"sky","demo":true,"grid_options":{"columns":12,"rows":4}},
+                    {"type":"tile","entity":"sensor.a"}]},
+          {"cards":[{"type":"custom:verpixeld-room","area":"Kitchen","demo":true},
+                    {"type":"custom:verpixeld-security","show":"events","demo":true}]},
+          {"cards":[{"type":"custom:verpixeld-energy","demo":true}]}]}]}
+        """;
+
+    [Fact]
+    public void Verpixeld_cards_are_the_automatic_dashboards()
+    {
+        var cards = HaView.Parse(Made)[0].Blocks.SelectMany(b => b.Leaves()).ToArray();
+        Assert.Equal([HaCardKind.Verpixeld, HaCardKind.Tile, HaCardKind.Verpixeld, HaCardKind.Verpixeld, HaCardKind.Verpixeld], cards.Select(c => c.Kind));
+        Assert.Equal("template:room-demo", HaCard.VerpixeldPath("verpixeld-room", cards[2].Json));
+        Assert.Equal(HaCardKind.Unknown, HaCard.Parse(System.Text.Json.JsonSerializer.SerializeToElement(new { type = "custom:verpixeld-toaster" })).Kind);
+    }
+
+    [Theory]
+    [InlineData(64, 32)]
+    [InlineData(384, 192)]
+    [InlineData(512, 384)]
+    public void Verpixeld_cards_move(int width, int height)
+    {
+        using var walls = new CanvasManager(width, height);
+        var tile = new HomeAssistantDashboardExtension(walls.GetCanvas(0, "dash")) { Dashboard = "wall-board" };
+        HomeAssistantBridge.SetDashboard("wall-board", Made);
+        using var picture = new SKBitmap(width, height);
+        using var canvas = new SKCanvas(picture);
+        tile.Draw(canvas, width, height);
+        canvas.Flush();
+        Assert.True(picture.Pixels.Count(p => p.Red > 150 || p.Green > 150 || p.Blue > 150) > 20, "dark");
+        Assert.True(tile.MovingCount > 0);
+    }
+
     [Fact]
     public void Views_of_unknown_cards_only_are_left_out()
     {

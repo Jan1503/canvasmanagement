@@ -24,7 +24,7 @@ internal sealed class HaSecurityTemplate(ICanvas host, bool demo) : HaTemplate(h
         _ => HaState.Gray
     };
 
-    private bool ShowsHero => !_small || _page == 0;
+    private bool ShowsHero => !_hero.IsEmpty && (!_small || _page == 0);
 
     protected override int Read(double time, int page, IReadOnlySet<string> use, IReadOnlySet<string> leaveOut, int width, int height)
     {
@@ -66,6 +66,11 @@ internal sealed class HaSecurityTemplate(ICanvas host, bool demo) : HaTemplate(h
                     _tiles.Bottom = MathF.Round(rest.Top + rest.Height * (wide ? 0.58f : 0.52f));
                     _events = new SKRect(rest.Left, _tiles.Bottom + gap, rest.Right, rest.Bottom);
                 }
+        }
+        if (Part is "shield" or "tiles" or "events")
+        {
+            _small = false;
+            (_hero, _tiles, _events) = (Part == "shield" ? whole : SKRect.Empty, Part == "tiles" ? whole : SKRect.Empty, Part == "events" ? whole : SKRect.Empty);
         }
         // The shield above its words, or beside them where it is wide and low.
         var low = _hero.Width > _hero.Height * 1.5f;
@@ -123,7 +128,7 @@ internal sealed class HaSecurityTemplate(ICanvas host, bool demo) : HaTemplate(h
     protected override void DrawFront(int width, int height)
     {
         if (ShowsHero) Hero();
-        if (_now.Tiles.Count > 0 && (!_small || _page == 1)) Tiles(_now.Tiles, _tiles);
+        if (_now.Tiles.Count > 0 && !_tiles.IsEmpty && (!_small || _page == 1)) Tiles(_now.Tiles, _tiles);
         if (_now.Events.Count > 0 && (!_small || _page == 2) && !_events.IsEmpty) Events(_events);
     }
 

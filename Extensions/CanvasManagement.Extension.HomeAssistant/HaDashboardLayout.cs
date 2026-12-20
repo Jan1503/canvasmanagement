@@ -82,7 +82,7 @@ internal static class HaDashboardLayout
     private static float NeededWidth(HaCard card) => card.Kind switch
     {
         HaCardKind.Button or HaCardKind.Gauge or HaCardKind.Clock => 50,
-        HaCardKind.Weather or HaCardKind.Media or HaCardKind.Graph => 120,
+        HaCardKind.Weather or HaCardKind.Media or HaCardKind.Graph or HaCardKind.Verpixeld => 120,
         _ => TileWidth
     };
 

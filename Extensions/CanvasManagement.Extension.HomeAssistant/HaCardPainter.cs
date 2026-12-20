@@ -19,7 +19,8 @@ internal sealed partial class HaCardPainter(ICanvas host, HaCardColors colors)
     {
         _c = canvas;
         var (card, r) = placed;
-        if (r.Width < 4 || r.Height < 4) return;
+        // Those move, and are drawn in every frame.
+        if (r.Width < 4 || r.Height < 4 || card.Kind == HaCardKind.Verpixeld) return;
         var saved = canvas.Save();
         canvas.ClipRect(r);
         if (card.Kind != HaCardKind.Heading && colors.Card.Alpha > 0)
