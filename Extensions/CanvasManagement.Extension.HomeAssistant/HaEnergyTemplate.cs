@@ -49,8 +49,11 @@ internal sealed class HaEnergyTemplate(ICanvas host, bool demo) : HaTemplate(hos
         _list = new SKRect(MathF.Round(w * 0.62f), 0, w, _flow.Bottom);
         if (_tall && withUsers) (_list, _flow) = (new SKRect(0, MathF.Round(_flow.Bottom * 0.52f), w, _flow.Bottom - 2), new SKRect(0, 0, w, MathF.Round(_flow.Bottom * 0.5f)));
         var rows = Math.Clamp((int)(_list.Height / Math.Max(13, 23 * U)), 1, 8);
-        _users = !withUsers ? [] : _energy.Users.Where(u => u.Watts >= 1).OrderByDescending(u => u.Watts).Take(rows).ToArray();
-        if (withUsers && _users.Length == 0) _users = _energy.Users.Where(u => u.Today > 0).OrderByDescending(u => u.Today).Take(rows).ToArray();
+        // Those the card names first and always, then what draws most.
+        var chosen = _energy.Users.Where(u => u.Chosen >= 0).OrderBy(u => u.Chosen).ToArray();
+        var others = _energy.Users.Where(u => u.Chosen < 0 && u.Watts >= 1).OrderByDescending(u => u.Watts).ToArray();
+        if (chosen.Length + others.Length == 0) others = _energy.Users.Where(u => u.Today > 0).OrderByDescending(u => u.Today).ToArray();
+        _users = !withUsers ? [] : chosen.Concat(others).Take(rows).ToArray();
         var beside = _users.Length > 0 && !_tall;
         _radius = MathF.Round(Math.Min(_flow.Height * (beside ? 0.36f : 0.44f), w * (beside ? 0.125f : 0.2f)));
         _house = new SKPoint(MathF.Round(w * (beside ? 0.4f : 0.72f)), MathF.Round(_flow.MidY));

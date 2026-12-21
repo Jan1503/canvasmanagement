@@ -8,7 +8,8 @@ internal enum EnergyKind { Solar, Battery, Grid }
 /// <summary>Where the house has its power from. Positive watts come in; below zero the house gives.</summary>
 internal sealed record EnergySource(EnergyKind Kind, double? Watts, double? Charge, double? In, double? Out);
 
-internal sealed record EnergyUser(string Name, double? Watts, double? Today);
+/// <param name="Chosen">Its place among those the card names under "use", which are always shown and first; -1 for the others.</param>
+internal sealed record EnergyUser(string Name, double? Watts, double? Today, int Chosen = -1);
 
 /// <summary>Everything the ready-made dashboard "Energy" shows, from Home Assistant or made up. Hours are kWh.</summary>
 /// <param name="Hour">The hour of the day that is now, with the part of it that is over.</param>
@@ -22,7 +23,7 @@ internal sealed record EnergyModel(double? House, IReadOnlyList<EnergySource> So
 internal sealed partial class EnergyPlan
 {
     /// <summary>Sensors of one source or user: towards the house, and away from it.</summary>
-    private sealed record Meter(string Name, string[] Plus, string[] Minus, string[] EnergyFrom, string[] EnergyTo, string? Charge = null);
+    private sealed record Meter(string Name, string[] Plus, string[] Minus, string[] EnergyFrom, string[] EnergyTo, string? Charge = null, int Chosen = -1);
 
     private Meter[] _solar = [], _battery = [], _grid = [], _users = [];
     private bool _configured;
@@ -84,6 +85,26 @@ internal sealed partial class EnergyPlan
                 .Where(e => use.Contains(e.EntityId) || !places[e.EntityId].Auxiliary && places[e.EntityId].RoomId != null && !Phase().IsMatch(e.EntityId.Split('.')[^1]))
                 .Select(e => new Meter(NameOf(e.EntityId), [e.EntityId], [], [], [])).ToArray();
         }
+
+        // What the card names is shown, whichever of its sensors was picked: the counter, the power or the current of the plug.
+        string? DeviceOf(string id) => places.TryGetValue(id, out var p) ? p.DeviceId : null;
+        bool Means(Meter m, string id) => m.Plus.Concat(m.EnergyFrom).Contains(id, StringComparer.OrdinalIgnoreCase) ||
+                                          DeviceOf(id) is { } device && m.Plus.Concat(m.EnergyFrom).Any(x => DeviceOf(x) == device);
+        var users = plan._users.Where(m => !leaveOut.Any(id => Means(m, id))).ToList();
+        var chosen = 0;
+        foreach (var id in use)
+        {
+            if (plan._grid.Concat(plan._solar).Concat(plan._battery).Any(m => Means(m, id))) continue;
+            var at = users.FindIndex(m => m.Chosen < 0 && Means(m, id));
+            if (at >= 0) users[at] = users[at] with { Chosen = chosen++ };
+            else if (power.Any(e => e.EntityId == id) || Beside(id) is not null)
+            {
+                var watts = power.Any(e => e.EntityId == id) ? id : Beside(id)!;
+                var counter = HomeAssistantBridge.TryGet(id, out var e) && e.DeviceClass == "energy" ? id : null;
+                users.Add(new Meter(NameOf(counter ?? watts), [watts], [], counter == null ? [] : [counter], [], Chosen: chosen++));
+            }
+        }
+        plan._users = users.ToArray();
         return plan;
     }
 
@@ -141,7 +162,7 @@ internal sealed partial class EnergyPlan
         }
         for (var i = 0; i < 24; i++) used[i] = Math.Max(0, used[i]);
 
-        var users = _users.Select(m => new EnergyUser(m.Name, Net(m), Hours(m.EnergyFrom)?.Sum())).ToArray();
+        var users = _users.Select(m => new EnergyUser(m.Name, Net(m), Hours(m.EnergyFrom)?.Sum(), m.Chosen)).ToArray();
         // A total of which a part is missing would be wrong.
         double? house = sources.Count > 0 && sources.All(s => s.Watts != null) ? Math.Max(0, sources.Sum(s => s.Watts!.Value)) : null;
         var problem = HomeAssistantBridge.Energy == null ? german ? "Energie wird geladen…" : "Loading energy…"

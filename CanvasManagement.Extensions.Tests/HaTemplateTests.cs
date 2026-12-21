@@ -202,6 +202,28 @@ public sealed class HaTemplateTests : IDisposable
     }
 
     [Fact]
+    public void What_the_card_names_is_shown_first_and_what_it_leaves_out_not_at_all()
+    {
+        Add("sensor.meter_power", "1500", "W", "power", null, "meter");
+        Add("sensor.toaster_energy", "3", "kWh", "energy", "k", "toaster");
+        Add("sensor.toaster_power", "800", "W", "power", "k", "toaster");
+        Add("sensor.tv_energy", "60", "kWh", "energy", "k", "tv");
+        Add("sensor.tv_power", "0", "W", "power", "k", "tv");
+        Add("sensor.kettle_energy", "20", "kWh", "energy", "k", "kettle");
+        Add("sensor.kettle_power", "2000", "W", "power", "k", "kettle");
+        Add("sensor.lamp_current", "0.1", "A", "current", "k", "lamp", name: "Lamp Current");
+        Add("sensor.lamp_power", "16", "W", "power", "k", "lamp", name: "Lamp Power");
+        Rooms(new HaRoom("k", "Kitchen", 0));
+        HomeAssistantBridge.Energy = new HaEnergy([new("sensor.meter", Rate: "sensor.meter_power")], [], [],
+            [new("sensor.toaster_energy"), new("sensor.tv_energy"), new("sensor.kettle_energy")]);
+
+        // The counter of one, the current of a plug that is no device of the energy dashboard, and the power of one to leave out.
+        var users = EnergyPlan.Make(new HashSet<string> { "sensor.tv_energy", "sensor.lamp_current", "sensor.meter_power" },
+            new HashSet<string> { "sensor.kettle_power" }).Read().Users;
+        Assert.Equal([("sensor.toaster_energy", 800d, -1), ("sensor.tv_energy", 0d, 0), ("Lamp", 16d, 1)], users.Select(u => (u.Name, u.Watts ?? -1, u.Chosen)));
+    }
+
+    [Fact]
     public void Sun_battery_and_grid_add_up_to_the_house()
     {
         foreach (var (id, watts) in new[] { ("sun", "4000"), ("to_battery", "1000"), ("from_battery", "0"), ("feed", "1500") }) Add("sensor." + id, watts, "W", "power");
