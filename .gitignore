@@ -66,3 +66,9 @@ Videos/
 Fonts/materialdesignicons-webfont.ttf
 Fonts/meta.json
 Fonts/mdi-meta.json
+
+## SceneClips work data (the tool refuses a work folder inside a checkout; this is a second guard)
+tools/SceneClips/settings.json
+tools/SceneClips/state.json
+tools/SceneClips/stills/
+tools/SceneClips/clips/

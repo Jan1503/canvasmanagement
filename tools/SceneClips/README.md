@@ -13,7 +13,9 @@ the resting pictures and `loop-video` for the clips. Its examples contain both.
 dotnet run --project tools/SceneClips -c Release -- D:\SceneClips
 ```
 
-The folder is created with two files to fill in:
+Without a folder the tool uses `%LOCALAPPDATA%\SceneClips`. It refuses a folder inside a git checkout,
+because the folder holds the gateway key and every generated picture and clip. The folder is created
+with two files to fill in:
 
 | File | Contents |
 |---|---|

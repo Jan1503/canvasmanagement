@@ -1,7 +1,15 @@
 using SceneClips;
 
-// SceneClips [work folder]. Without a folder the current one is used. Open http://localhost:5090 afterwards.
-var folder = Path.GetFullPath(args.FirstOrDefault(a => !a.StartsWith('-')) ?? ".");
+// SceneClips [work folder]. Without a folder %LOCALAPPDATA%\SceneClips is used. Open http://localhost:5090 afterwards.
+var folder = Path.GetFullPath(args.FirstOrDefault(a => !a.StartsWith('-'))
+    ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SceneClips"));
+// The work folder holds the gateway key and every generated file: never let it sit inside a git checkout.
+for (var dir = new DirectoryInfo(folder); dir is not null; dir = dir.Parent)
+    if (Directory.Exists(Path.Combine(dir.FullName, ".git")) || File.Exists(Path.Combine(dir.FullName, ".git")))
+    {
+        Console.Error.WriteLine($"The work folder {folder} lies inside the git checkout {dir.FullName}. Choose a folder outside any repository.");
+        return 1;
+    }
 Directory.CreateDirectory(folder);
 var examples = Path.Combine(AppContext.BaseDirectory, "examples");
 foreach (var name in (string[])["scenes.json", "settings.json"])
@@ -75,6 +83,7 @@ app.MapGet("/files/{**path}", (string path, Workshop w) =>
 
 Console.WriteLine($"Work folder {folder}. Open http://localhost:{port}");
 app.Run();
+return 0;
 
 internal sealed record ChooseRequest(string File);
 
