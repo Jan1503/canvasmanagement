@@ -95,8 +95,12 @@ internal sealed partial class EnergyPlan
         foreach (var id in use)
         {
             if (plan._grid.Concat(plan._solar).Concat(plan._battery).Any(m => Means(m, id))) continue;
-            var at = users.FindIndex(m => m.Chosen < 0 && Means(m, id));
-            if (at >= 0) users[at] = users[at] with { Chosen = chosen++ };
+            // Two sensors of one device are one device.
+            var at = users.FindIndex(m => Means(m, id));
+            if (at >= 0)
+            {
+                if (users[at].Chosen < 0) users[at] = users[at] with { Chosen = chosen++ };
+            }
             else if (power.Any(e => e.EntityId == id) || Beside(id) is not null)
             {
                 var watts = power.Any(e => e.EntityId == id) ? id : Beside(id)!;

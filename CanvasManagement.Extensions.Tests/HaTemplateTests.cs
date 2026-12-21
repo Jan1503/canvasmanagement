@@ -218,7 +218,7 @@ public sealed class HaTemplateTests : IDisposable
             [new("sensor.toaster_energy"), new("sensor.tv_energy"), new("sensor.kettle_energy")]);
 
         // The counter of one, the current of a plug that is no device of the energy dashboard, and the power of one to leave out.
-        var users = EnergyPlan.Make(new HashSet<string> { "sensor.tv_energy", "sensor.lamp_current", "sensor.meter_power" },
+        var users = EnergyPlan.Make(new HashSet<string> { "sensor.tv_energy", "sensor.lamp_current", "sensor.meter_power", "sensor.tv_power", "sensor.lamp_power" },
             new HashSet<string> { "sensor.kettle_power" }).Read().Users;
         Assert.Equal([("sensor.toaster_energy", 800d, -1), ("sensor.tv_energy", 0d, 0), ("Lamp", 16d, 1)], users.Select(u => (u.Name, u.Watts ?? -1, u.Chosen)));
     }

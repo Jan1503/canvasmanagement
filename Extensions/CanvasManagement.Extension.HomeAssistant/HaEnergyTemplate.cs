@@ -43,8 +43,8 @@ internal sealed class HaEnergyTemplate(ICanvas host, bool demo) : HaTemplate(hos
         var day = h >= 90 && _energy.Used > 0.005 ? MathF.Round(h * 0.28f) : 0;
         _day = day > 0 ? new SKRect(0, h - day, w, h) : SKRect.Empty;
         _flow = new SKRect(0, 0, w, h - day);
-        // Beside the house if there is room for their names, below it on a tall wall.
-        _tall = h > w && h >= 120;
+        // Beside the house if there is room for their names, below it on a tall wall or a narrow card.
+        _tall = h >= 100 && (h > w || w < 190);
         var withUsers = (w >= 190 || _tall) && _energy.Users.Count > 0;
         _list = new SKRect(MathF.Round(w * 0.62f), 0, w, _flow.Bottom);
         if (_tall && withUsers) (_list, _flow) = (new SKRect(0, MathF.Round(_flow.Bottom * 0.52f), w, _flow.Bottom - 2), new SKRect(0, 0, w, MathF.Round(_flow.Bottom * 0.5f)));
@@ -189,7 +189,8 @@ internal sealed class HaEnergyTemplate(ICanvas host, bool demo) : HaTemplate(hos
         var left = at.X + _node + Math.Max(2, 3 * U);
         var w = _house.X - _radius - left - 2;
         var size = Math.Clamp(_node * 0.8f, 7, 34);
-        Text(Short(s.Watts), idle ? Colors.Label : Colors.Value, left, at.Y - size - _node * 0.28f, w * 0.95f, size, size);
+        // Where the sources are close together, the top one is not cut off above.
+        Text(Short(s.Watts), idle ? Colors.Label : Colors.Value, left, Math.Max(_flow.Top, at.Y - size - _node * 0.28f), w * 0.95f, size, size);
         if (_flow.Height / _energy.Sources.Count < 32) return;
         var small = Math.Clamp(_node * 0.55f, 6, 24);
         var below = s is { Kind: EnergyKind.Battery, Charge: { } level } ? $"{level:0}%"
