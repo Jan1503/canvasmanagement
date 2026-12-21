@@ -51,6 +51,7 @@
     <ProjectReference Include="..\Extensions\CanvasManagement.Extension.StreetCrosser\CanvasManagement.Extension.StreetCrosser.csproj" />
     <ProjectReference Include="..\Extensions\CanvasManagement.Extension.TetrisClock\CanvasManagement.Extension.TetrisClock.csproj" />
     <ProjectReference Include="..\Extensions\CanvasManagement.Extension.Tetris\CanvasManagement.Extension.Tetris.csproj" />
+    <ProjectReference Include="..\Extensions\CanvasManagement.Extension.SceneClips\CanvasManagement.Extension.SceneClips.csproj" />
     <ProjectReference Include="..\Extensions\CanvasManagement.Extension.Trailer\CanvasManagement.Extension.Trailer.csproj" />
     <ProjectReference Include="..\Extensions\CanvasManagement.Extension.TurboKart\CanvasManagement.Extension.TurboKart.csproj" />
     <ProjectReference Include="..\Extensions\CanvasManagement.Extension.VLCPlayer\CanvasManagement.Extension.VLCPlayer.csproj" />

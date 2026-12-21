@@ -1,0 +1,68 @@
+{
+  "still_style": "realistic wildlife photo, zoo enclosure, bright daylight, wide shot, eye level, sharp focus, natural colors",
+  "still_negative": "cartoon, illustration, painting, drawing, 3d render, anime, text, watermark, logo, blurry, deformed, extra legs, extra heads, people, humans, person, fence in front",
+  "clip_style": "The camera stays completely still. At the end every animal is back in exactly the same place and pose as at the beginning. Bright daylight, realistic.",
+  "clip_negative": "blurry, distorted, extra limbs, fused limbs, extra heads, text, watermark, camera movement, cut, people",
+  "places": [
+    {
+      "id": "pond",
+      "name": "Pond",
+      "still": "a capybara sitting in a shallow pond up to its shoulders, calm water, reeds and a few rocks at the edge",
+      "actions": [
+        { "id": "blink", "prompt": "The capybara sits calmly in the pond, blinks slowly and twitches its ears. The water ripples gently.", "mood": "calm", "count": 3 },
+        { "id": "chew", "prompt": "The capybara chews slowly on a reed, then lowers its head a little and raises it again.", "mood": "calm", "count": 2 },
+        { "id": "look", "prompt": "The capybara turns its head to look at the camera for a moment, then turns back.", "mood": "calm", "count": 2 },
+        { "id": "dive", "prompt": "The capybara dips its head under the water and comes up again, water drips from its face.", "mood": "funny", "count": 2 },
+        { "id": "orange", "prompt": "An orange floats past the capybara. It sniffs at it and the orange drifts away out of the picture.", "mood": "funny", "count": 2 },
+        { "id": "bird", "prompt": "A small bird lands on the capybara's back, looks around and flies away. The capybara does not move.", "mood": "highlight", "count": 2 }
+      ]
+    },
+    {
+      "id": "meadow",
+      "name": "Meadow",
+      "still": "two capybaras lying side by side on short green grass, a tree trunk behind them",
+      "actions": [
+        { "id": "doze", "prompt": "Both capybaras doze, their bellies rise and fall slowly, one twitches an ear.", "mood": "calm", "count": 3 },
+        { "id": "graze", "prompt": "One capybara lifts its head, nibbles some grass and lies down again.", "mood": "calm", "count": 2 },
+        { "id": "sniff", "prompt": "The two capybaras sniff at each other's noses and then rest again.", "mood": "calm", "count": 2 },
+        { "id": "yawn", "prompt": "One capybara yawns widely, showing its big front teeth, then closes its mouth and rests.", "mood": "funny", "count": 2 },
+        { "id": "scratch", "prompt": "One capybara scratches its cheek with a hind leg, then lies still again.", "mood": "funny", "count": 2 },
+        { "id": "butterfly", "prompt": "A butterfly flutters around the capybaras and lands on one nose for a moment before flying off.", "mood": "highlight", "count": 2 }
+      ]
+    },
+    {
+      "id": "feeding",
+      "name": "Feeding place",
+      "still": "a capybara standing next to a pile of carrots, apples and green leaves on the ground",
+      "actions": [
+        { "id": "carrot", "prompt": "The capybara picks up a carrot from the pile and chews it slowly.", "mood": "calm", "count": 3 },
+        { "id": "leaves", "prompt": "The capybara nibbles on the green leaves, its jaw moves steadily.", "mood": "calm", "count": 2 },
+        { "id": "sniff", "prompt": "The capybara sniffs along the pile of food, choosing, then stands still.", "mood": "calm", "count": 2 },
+        { "id": "apple", "prompt": "The capybara bites into an apple, juice drips, it chews with a satisfied face.", "mood": "funny", "count": 2 },
+        { "id": "visitor", "prompt": "A second capybara walks into the picture, takes a carrot and walks out again.", "mood": "highlight", "count": 2 }
+      ]
+    },
+    {
+      "id": "shore",
+      "name": "Shore",
+      "still": "a capybara standing on a muddy bank next to a pond, wet fur, grass behind it",
+      "actions": [
+        { "id": "stand", "prompt": "The capybara stands on the bank, looks around slowly and sniffs the air.", "mood": "calm", "count": 3 },
+        { "id": "shake", "prompt": "The capybara shakes off the water, drops fly in all directions, then stands still.", "mood": "funny", "count": 2 },
+        { "id": "drink", "prompt": "The capybara lowers its head to the water, drinks and raises its head again.", "mood": "calm", "count": 2 },
+        { "id": "duck", "prompt": "A duck swims past behind the capybara and quacks. The capybara turns its head after it.", "mood": "highlight", "count": 2 }
+      ]
+    },
+    {
+      "id": "sunspot",
+      "name": "Sunny spot",
+      "still": "a capybara lying flat on warm sand in the sun, eyes half closed, a small rock next to it",
+      "actions": [
+        { "id": "sleep", "prompt": "The capybara sleeps in the sun, breathing slowly, its whiskers move slightly.", "mood": "calm", "count": 3 },
+        { "id": "stretch", "prompt": "The capybara stretches its legs, rolls a little to the side and back, and keeps sleeping.", "mood": "funny", "count": 2 },
+        { "id": "ear", "prompt": "A fly lands on the capybara's ear. The ear twitches and the fly leaves.", "mood": "calm", "count": 2 },
+        { "id": "rain", "prompt": "A short warm summer rain falls, the capybara closes its eyes and enjoys it, then the sun returns.", "mood": "highlight", "count": 1 }
+      ]
+    }
+  ]
+}

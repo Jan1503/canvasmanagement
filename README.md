@@ -212,7 +212,7 @@ Details, templates and a checklist: [docs/EXTENSIONS.md](docs/EXTENSIONS.md) and
 ## Stock extensions (overview)
 
 Clocks: Analog (14 styles), Digital, Binary, Flip, Word, Tetris Clock.  
-Content: Weather, News Ticker, Now Playing, Home Assistant (sensor, grid, graph, energy, weather, now-playing, climate, waste, departures, **dashboard**), Advertising, Slideshow, Scroll text, GIF, YouTube, VLC, Trailers, Audio, Network Stream (TPM2.NET), LAV1.  
+Content: Weather, News Ticker, Now Playing, Home Assistant (sensor, grid, graph, energy, weather, now-playing, climate, waste, departures, **dashboard**), Advertising, Slideshow, Scroll text, GIF, YouTube, VLC, Trailers, **Scene Clips** (endless scenes from short generated clips, see [tools/SceneClips](tools/SceneClips/README.md)), Audio, Network Stream (TPM2.NET), LAV1.  
 Visuals: Starfield, Night Sky, Day/Night Terminator, Aquarium, Fireplace, Lava Lamp, Plasma, Fireworks, Matrix Rain, Falling Sand, Game of Life, Arena screensaver.  
 Cameras: **House View** (several RTSP/HTTP cameras, lens straightened, cropped, as a moving band or grid; neighbouring cameras joined on its own setup page).  
 Games (original SkiaSharp, 1:1 pixel art, playable from Studio): Pac-Man, Snake, Pong, Space Invaders, Dino Runner, Flappy Bird, **Tetris**, **Pixel Plumber**, **Street Crosser**, **Rainbow Breakout**, **Bubble Pop**, **Bomber Maze**, **Fruit Fall**, **Turbo Kart GP** (Mode-7 kart racer: 8 themed tracks in 2 cups, Grand Prix with points and podium, CPU rivals, items, drift boosts, configurable laps, optional race audio). AutoPilot until the first Studio key; gamepads work via the browser Gamepad API; `KeyboardShortcut` on **Controls** methods.

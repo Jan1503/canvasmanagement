@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scene Clips</title>
+<style>
+  :root { color-scheme: dark; --bg: #121016; --card: #1d1a23; --line: #2e2a36; --text: #e8e6ee; --dim: #9a95a6;
+          --keep: #3aa86b; --drop: #c4534b; --accent: #e7a33e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  header { position: sticky; top: 0; z-index: 1; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+           padding: 10px 16px; background: #17141c; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 18px; margin: 0 12px 0 0; }
+  main { padding: 16px; max-width: 1400px; margin: auto; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 18px; }
+  h2 { margin: 0 0 4px; font-size: 17px; }
+  h3 { margin: 16px 0 6px; font-size: 14px; color: var(--dim); font-weight: 600; }
+  .note { color: var(--dim); font-size: 13px; }
+  .grid { display: flex; flex-wrap: wrap; gap: 10px; }
+  .tile { background: #121016; border: 2px solid var(--line); border-radius: 8px; padding: 6px; width: 400px; }
+  .tile.kept { border-color: var(--keep); }
+  .tile.discarded { opacity: .45; }
+  .tile.chosen { border-color: var(--accent); }
+  .tile img, .tile video { display: block; width: 384px; height: 192px; object-fit: cover; background: #000; border-radius: 4px; }
+  .wait { display: grid; place-items: center; width: 384px; height: 192px; color: var(--dim); background: #0c0a0f;
+          border-radius: 4px; text-align: center; padding: 10px; font-size: 13px; }
+  .row { display: flex; gap: 8px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+  button { font: inherit; border: 0; border-radius: 6px; padding: 6px 12px; cursor: pointer; background: #34303e; color: var(--text); }
+  button:hover { filter: brightness(1.2); }
+  button.keep { background: var(--keep); } button.drop { background: var(--drop); } button.main { background: var(--accent); color: #1a1206; }
+  .tag { font-size: 12px; padding: 1px 7px; border-radius: 9px; background: #2b2733; color: var(--dim); }
+  .warn { color: var(--accent); }
+  #message { margin-left: auto; color: var(--dim); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Scene Clips</h1>
+  <button class="main" onclick="act('/api/publish', 'Publishing…')">Publish kept clips</button>
+  <span id="publish" class="note"></span>
+  <span id="message"></span>
+</header>
+<main id="places"><p class="note">Loading…</p></main>
+<script>
+const $ = (tag, attrs = {}, ...children) => {
+  const element = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs))
+    key.startsWith('on') ? element.addEventListener(key.slice(2), value) : element.setAttribute(key, value);
+  element.append(...children.filter(c => c !== null && c !== undefined));
+  return element;
+};
+const say = text => document.getElementById('message').textContent = text;
+let last = '';
+
+async function act(url, busy, body) {
+  say(busy || '…');
+  const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                      body: body ? JSON.stringify(body) : null });
+  const text = await response.text();
+  let answer = {}; try { answer = JSON.parse(text); } catch { }
+  say(!response.ok ? (answer.error || text || response.status)
+      : answer.published !== undefined ? `${answer.published} clips published`
+      : answer.ordered !== undefined ? `${answer.ordered} clips ordered` : 'Done');
+  await load(true);
+}
+
+const stateText = { new: 'sending', ordered: 'in the queue', ready: 'new', kept: 'kept', discarded: 'discarded', failed: 'failed' };
+
+function media(item, isVideo) {
+  if (!item.file) return $('div', { class: 'wait' }, item.state === 'failed' ? `Failed: ${item.error || ''}` : stateText[item.state]);
+  const src = '/files/' + item.file;
+  return isVideo ? $('video', { src, muted: '', loop: '', autoplay: '', playsinline: '', preload: 'metadata' })
+                 : $('img', { src, loading: 'lazy' });
+}
+
+function clipTile(item) {
+  const judged = item.state === 'ready' || item.state === 'kept' || item.state === 'discarded';
+  return $('div', { class: `tile ${item.state}` }, media(item, true),
+    $('div', { class: 'row' }, $('span', { class: 'tag' }, stateText[item.state]),
+      judged ? $('button', { class: 'keep', onclick: () => act(`/api/items/${item.key}/keep`) }, 'Keep') : null,
+      judged ? $('button', { class: 'drop', onclick: () => act(`/api/items/${item.key}/discard`) }, 'Discard') : null));
+}
+
+function place(p) {
+  const kept = p.actions.flatMap(a => a.clips).filter(c => c.state === 'kept').length;
+  const wanted = p.actions.reduce((n, a) => n + a.count, 0);
+  const stills = $('div', { class: 'grid' }, ...p.stills.map(s => $('div', { class: `tile ${s.file && s.file === p.chosen ? 'chosen' : ''}` },
+    media(s, false),
+    $('div', { class: 'row' }, s.file && s.file === p.chosen ? $('span', { class: 'tag' }, 'resting picture')
+      : s.file ? $('button', { onclick: () => act(`/api/places/${p.id}/choose`, 'Choosing…', { file: s.file }) }, 'Use as resting picture')
+      : $('span', { class: 'tag' }, stateText[s.state])))));
+  return $('section', {},
+    $('h2', {}, `${p.name} `, $('span', { class: 'tag' }, `${kept} of ${wanted} clips kept`)),
+    $('div', { class: 'note' }, p.still),
+    $('h3', {}, 'Resting picture: every clip of this place starts and ends with it'),
+    stills,
+    $('div', { class: 'row' },
+      $('button', { onclick: () => act(`/api/places/${p.id}/stills`, 'Ordering pictures…') }, 'Order pictures'),
+      p.chosen ? $('button', { class: 'main', onclick: () => act(`/api/places/${p.id}/clips`, 'Ordering clips…') },
+                   'Order missing clips') : $('span', { class: 'note' }, 'Choose a resting picture to order clips.')),
+    ...p.actions.filter(a => a.clips.length).flatMap(a => [
+      $('h3', {}, `${a.id} · ${a.mood} · wanted ${a.count}`), $('div', { class: 'note' }, a.prompt),
+      $('div', { class: 'grid' }, ...a.clips.map(clipTile))]));
+}
+
+async function load(force) {
+  try {
+    const text = await (await fetch('/api/overview')).text();
+    if (text === last && !force) return;
+    last = text;
+    const data = JSON.parse(text);
+    document.getElementById('publish').textContent = data.publish_folder ? `to ${data.publish_folder}` : 'set publish_folder in settings.json';
+    const places = document.getElementById('places');
+    const top = window.scrollY;
+    places.replaceChildren(
+      data.configured ? '' : $('p', { class: 'warn' }, 'Enter gateway_url and gateway_key in settings.json of the work folder, then restart.'),
+      ...data.places.map(place));
+    window.scrollTo(0, top);
+  } catch (e) { say('The tool does not answer.'); }
+}
+
+load(true);
+setInterval(load, 10000);
+</script>
+</body>
+</html>

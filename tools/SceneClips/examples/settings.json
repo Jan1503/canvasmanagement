@@ -1,0 +1,12 @@
+{
+  "gateway_url": "",
+  "gateway_key": "",
+  "publish_folder": "",
+  "wall_width": 384,
+  "wall_height": 192,
+  "still_candidates": 4,
+  "still_recipe": "text-to-image",
+  "clip_recipe": "loop-video",
+  "priority": "batch",
+  "port": 5090
+}

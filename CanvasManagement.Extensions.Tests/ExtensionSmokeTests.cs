@@ -21,6 +21,7 @@ public class ExtensionSmokeTests
         "AnimatedGifPlayerExtension",
         "BassAudioPlayerExtension",
         "AudioPlayerExtension",
+        "SceneClipsExtension",
         "TrailerExtension",
         "Lav1StreamPlayerExtension",
         "NetworkStreamPlayerExtension",
