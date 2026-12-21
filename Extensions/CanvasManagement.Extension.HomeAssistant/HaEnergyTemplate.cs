@@ -212,8 +212,9 @@ internal sealed class HaEnergyTemplate(ICanvas host, bool demo) : HaTemplate(hos
         Text(unit, Colors.Label, _house.X - inner, _house.Y + _radius * (tall ? 0.38f : 0.2f), inner * 2, small, small, SKTextAlign.Center);
     }
 
+    // What it drew today while it draws nothing now; "0 W" for what has done nothing all day.
     private static string ValueOf(EnergyUser user) =>
-        user.Watts is > 0 ? Short(user.Watts) : user.Today is { } today ? $"{Number(today, 1)} kWh" : "–";
+        user.Watts is > 0 ? Short(user.Watts) : user.Today is >= 0.05 and var today ? $"{Number(today, 1)} kWh" : user.Watts != null ? Short(0) : "–";
 
     private void DrawUsers()
     {
