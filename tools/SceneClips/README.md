@@ -19,7 +19,7 @@ with two files to fill in:
 
 | File | Contents |
 |---|---|
-| `settings.json` | `gateway_url`, `gateway_key` (a key with the two recipes and at most `batch`), `publish_folder` (where the wall reads), wall size |
+| `settings.json` | `gateway_url`, `gateway_key` (a key with the two recipes and at most `batch`), `publish_folder` (where the wall reads; in JSON write `D:/Clips` or `D:\\Clips`), wall size |
 | `scenes.json` | the places, their resting picture, and what happens there; the example is about capybaras |
 
 Then open http://localhost:5090. The page is only reachable from this computer.

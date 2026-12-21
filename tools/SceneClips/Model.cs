@@ -107,8 +107,23 @@ public static class Json
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower) }
     };
 
-    public static T Read<T>(string path) where T : new() =>
-        File.Exists(path) ? JsonSerializer.Deserialize<T>(File.ReadAllText(path), Options) ?? new T() : new T();
+    public static T Read<T>(string path) where T : new()
+    {
+        if (!File.Exists(path)) return new T();
+        try
+        {
+            return JsonSerializer.Deserialize<T>(File.ReadAllText(path), Options) ?? new T();
+        }
+        catch (JsonException e)
+        {
+            // The usual slip is a Windows path: in JSON a backslash must be doubled.
+            var hint = e.Message.Contains("escapable", StringComparison.Ordinal)
+                ? " Write backslashes in paths twice (D:\\\\Clips) or use slashes (D:/Clips)."
+                : "";
+            throw new InvalidDataException(
+                $"{Path.GetFileName(path)} is not valid JSON at line {e.LineNumber + 1}, field {e.Path}.{hint}", e);
+        }
+    }
 
     /// <summary>Writes beside and then replaces, so a crash never leaves half a file.</summary>
     public static void Write<T>(string path, T value)

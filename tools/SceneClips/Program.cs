@@ -16,7 +16,17 @@ foreach (var name in (string[])["scenes.json", "settings.json"])
     if (!File.Exists(Path.Combine(folder, name)))
         File.Copy(Path.Combine(examples, name), Path.Combine(folder, name));
 
-var port = Json.Read<Settings>(Path.Combine(folder, "settings.json")).Port;
+int port;
+try
+{
+    port = Json.Read<Settings>(Path.Combine(folder, "settings.json")).Port;
+    Json.Read<Scenes>(Path.Combine(folder, "scenes.json"));
+}
+catch (InvalidDataException e)
+{
+    Console.Error.WriteLine($"{e.Message} Folder: {folder}");
+    return 1;
+}
 var builder = WebApplication.CreateSlimBuilder();
 // Only this computer: the page can order jobs with the key in settings.json.
 builder.WebHost.UseUrls($"http://localhost:{port}");
