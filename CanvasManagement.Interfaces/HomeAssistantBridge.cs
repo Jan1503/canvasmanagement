@@ -184,6 +184,13 @@ public static class HomeAssistantBridge
     /// <summary>Language of Home Assistant, such as "de".</summary>
     public static string Language { get; set; } = "en";
 
+    /// <summary>
+    ///     One card of a dashboard drawn by itself as a PNG, for a preview in Home Assistant: the card as JSON, the
+    ///     canvas whose letters to use, width and height. Set by the extension "HA Dashboard" once its type is ready;
+    ///     null before. The answer is null for a card that cannot be drawn.
+    /// </summary>
+    public static Func<ICanvas, string, int, int, byte[]?>? CardPicture { get; set; }
+
     /// <summary>Decimals by entity, as set (or suggested) in Home Assistant.</summary>
     public static IReadOnlyDictionary<string, int> Precisions { get; set; } = new Dictionary<string, int>();
 

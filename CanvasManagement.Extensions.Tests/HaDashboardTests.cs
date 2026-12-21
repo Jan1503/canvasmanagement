@@ -196,6 +196,22 @@ public sealed class HaDashboardTests : IDisposable
         Assert.Equal(HaCardKind.Unknown, HaCard.Parse(System.Text.Json.JsonSerializer.SerializeToElement(new { type = "custom:verpixeld-toaster" })).Kind);
     }
 
+    [Fact]
+    public void One_card_is_a_picture_for_the_editor()
+    {
+        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(HomeAssistantDashboardExtension).TypeHandle);
+        using var walls = new CanvasManager(64, 32);
+        var draw = HomeAssistantBridge.CardPicture!;
+        var room = draw(walls.GetCanvas(0, "dash"), """{"type":"custom:verpixeld-room","demo":true,"area":"Kitchen"}""", 160, 96);
+        using var picture = SKBitmap.Decode(room);
+        Assert.Equal((160, 96), (picture.Width, picture.Height));
+        Assert.True(picture.Pixels.Count(p => p.Red > 150 || p.Green > 150 || p.Blue > 150) > 20);
+        Assert.NotNull(draw(walls.GetCanvas(0, "dash"), """{"type":"tile","entity":"sensor.a"}""", 64, 24));
+        Assert.Null(draw(walls.GetCanvas(0, "dash"), """{"type":"custom:toaster"}""", 64, 24));
+        Assert.Null(draw(walls.GetCanvas(0, "dash"), "no card", 64, 24));
+        Assert.Null(draw(walls.GetCanvas(0, "dash"), """{"type":"tile","entity":"sensor.a"}""", 5000, 24));
+    }
+
     [Theory]
     [InlineData(64, 32)]
     [InlineData(384, 192)]

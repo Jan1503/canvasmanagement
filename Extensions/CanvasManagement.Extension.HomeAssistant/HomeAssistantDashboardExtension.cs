@@ -49,9 +49,20 @@ public class HomeAssistantDashboardExtension : FrameExtension
         }
     }
 
+    static HomeAssistantDashboardExtension() => HomeAssistantBridge.CardPicture = HaCardPreview.Draw;
+
     internal HomeAssistantDashboardExtension(ICanvas canvas) : base(canvas)
     {
     }
+
+    /// <summary>Lets go of the pictures of a card that was never started.</summary>
+    internal void Forget()
+    {
+        lock (Sync) OnStop();
+    }
+
+    /// <summary>One view that is not read from Home Assistant, such as the one card of a preview.</summary>
+    internal HaView? Fixed { get; init; }
 
     [ExtensionParameter("Dashboard", "Address of the dashboard in Home Assistant, such as dashboard-wall (empty = the default one). template:home, template:energy, template:security and template:room make themselves; with -demo behind they show made-up values",
         DefaultValue = "", Order = 1)]
@@ -257,6 +268,12 @@ public class HomeAssistantDashboardExtension : FrameExtension
     /// <summary>Takes the cards again when they, or what is to be shown, changed.</summary>
     private void Read()
     {
+        if (Fixed != null)
+        {
+            if (ReferenceEquals(_source, Fixed)) return;
+            (_source, _views, _problem) = (Fixed, [Fixed], null);
+            return;
+        }
         if (!string.IsNullOrWhiteSpace(Entities))
         {
             var wanted = (Entities, Title, ShowGraphs);
@@ -339,10 +356,12 @@ public class HomeAssistantDashboardExtension : FrameExtension
     }
 
     /// <summary>The whole picture of now, the cards that move included.</summary>
-    internal void Draw(SKCanvas canvas, int width, int height)
+    internal void Draw(SKCanvas canvas, int width, int height) => Draw(canvas, width, height, Time);
+
+    internal void Draw(SKCanvas canvas, int width, int height, double time)
     {
         DrawStill(canvas, width, height);
-        DrawMoving(canvas, Time);
+        DrawMoving(canvas, time);
     }
 
     private void DrawStill(SKCanvas canvas, int width, int height)
