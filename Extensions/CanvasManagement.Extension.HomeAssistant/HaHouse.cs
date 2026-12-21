@@ -33,8 +33,8 @@ internal sealed partial class HaHouse(IReadOnlySet<string> use, IReadOnlySet<str
         RegexOptions.IgnoreCase)]
     private static partial Regex Appliance();
 
-    /// <summary>What a tablet sees, and what a camera takes for a motion.</summary>
-    [GeneratedRegex("camera_motion|kiosk|focus|doorbell", RegexOptions.IgnoreCase)]
+    /// <summary>What a tablet or a browser sees, and what a camera takes for a motion.</summary>
+    [GeneratedRegex("camera_motion|kiosk|focus|doorbell|browser_mod", RegexOptions.IgnoreCase)]
     private static partial Regex NotMotion();
 
     [GeneratedRegex(@"person_occupancy(_\d+)?$", RegexOptions.IgnoreCase)]
@@ -77,7 +77,7 @@ internal sealed partial class HaHouse(IReadOnlySet<string> use, IReadOnlySet<str
 
     public bool IsMotion(HaEntityState e)
     {
-        if (!Is(e, "binary_sensor", "motion", "occupancy", "presence") || NotMotion().IsMatch(e.EntityId)) return false;
+        if (!Is(e, "binary_sensor", "motion", "occupancy", "presence") || NotMotion().IsMatch(e.EntityId) || NotMotion().IsMatch(e.FriendlyName ?? "")) return false;
         // A camera that knows people also reports cars, cats and rain.
         return use.Contains(e.EntityId) || SeesPerson().IsMatch(e.EntityId) || !Beside(e).Any(x => SeesPerson().IsMatch(x.EntityId));
     }

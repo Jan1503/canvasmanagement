@@ -316,6 +316,7 @@ public sealed class HaTemplateTests : IDisposable
         Ago("binary_sensor.drive_car_occupancy", "on", "occupancy", 0, device: "camera", name: "Drive Car occupancy");
         Ago("binary_sensor.drive_person_occupancy", "off", "occupancy", 12, device: "camera", name: "Drive Person occupancy");
         Ago("binary_sensor.tablet_camera_motion", "on", "motion", 0, name: "Tablet");
+        Ago("binary_sensor.a1b2c3_motion", "on", "motion", 0, name: "browser_mod_a1b2c3");
         var now = Security();
         Assert.False(now.Motion);
         var last = Assert.Single(now.Events);
